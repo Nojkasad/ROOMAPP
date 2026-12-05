@@ -1,8 +1,21 @@
 # Namų ruošos darbų sekimo sistema su QR kodais
 
-Kursinio darbo projektas. Projektavimo dokumentas: [1-etapo-projektavimo-dokumentas.md](1-etapo-projektavimo-dokumentas.md).
+Kursinio darbo projektas.
 
-## Kas veikia (II etapas)
+- I etapas – projektavimo dokumentas: [1-etapo-projektavimo-dokumentas.md](1-etapo-projektavimo-dokumentas.md)
+- II etapas – veikiantis prototipas: žyma `v0.2-etapas2` (žr. „II ir III etapo pristatymas atskirai“)
+- **III etapas – architektūros dokumentas: [docs/3-etapo-architekturos-dokumentas.md](docs/3-etapo-architekturos-dokumentas.md)**
+
+## III etapo papildymai
+
+- **Veiksmo atšaukimas:** per namų ūkio nustatytą laiką galima atšaukti paskutinį stotelės veiksmą (savo arba – savininkui – bet kurio nario). Taisyklės – `planUndo()` faile `server/src/domain/stationEngine.js`.
+- **Kliento konfigūracija:** kiekvienas namų ūkis nusistato atšaukimo laiką (10–300 s, numatyta 60 s).
+- **Rolės:** nustatymus keisti gali tik savininkas (OWNER); narys gauna 403.
+- **Kokybės atributas (patikimumas):** 50 lygiagrečių užklausų × 20 kartų – kiekvieną kartą pavyksta lygiai viena (`server/test/concurrency.test.js`).
+- **Konteineriai:** visa sistema paleidžiama `docker compose up --build`; konfigūracija – aplinkos kintamieji (`.env`).
+- **Debesis:** `render.yaml` – diegimas į Render su HTTPS.
+
+## Kas veikia
 
 Pagrindinis modulis – **stotelės būsenų variklis** (`server/src/domain/stationEngine.js`): nuskenavus QR kodą atidaromas stotelės puslapis, mygtukas perjungia stotelę į kitą ciklo būseną, pakeitimas įrašomas į istoriją.
 
@@ -56,6 +69,42 @@ Testai naudoja atskirą duomenų bazę `roomapp_test` (`server/.env.test`), kuri
 |---|---|
 | `server/test/stationEngine.test.js` | Įprastas perjungimas (versija 7 → 8), ribinis atvejis (po paskutinės būsenos – pirma), konfliktas (pasenusi versija → 409), klaida (be versijos → 400), ciklo taisyklės (2–10 būsenų) |
 | `server/test/tenantIsolation.test.js` | Klientų izoliavimas: A namų ūkio narys negali perskaityti ar pakeisti B duomenų (404), o B duomenys DB lieka nepakitę; perjungimas per API ir konfliktas 409; neprisijungus – 401 |
+| `server/test/stationEngine.test.js` (III etapas) | Atšaukimas: per laiką pavyksta; riba (60 s – leidžiama, 61 s – ne); I etapo scenarijus „12:01:05 per vėlu“; kitas narys – 403, savininkas – leidžiama; tik paskutinis veiksmas |
+| `server/test/saas.test.js` (III etapas) | Rolės (MEMBER – 403, OWNER – 200), kliento konfigūracija (tas pats atšaukimas po 90 s: A su 120 s – pavyksta, B su 60 s – 409), izoliacija nustatymams ir atšaukimui |
+| `server/test/concurrency.test.js` (III etapas) | Kokybės atributas: 5 naudotojai, 50 lygiagrečių paspaudimų, 20 kartų – kiekvieną kartą 1 sėkmė, 49 konfliktai, versija ir įvykiai +1 |
+
+## Paleidimas konteineriuose (III etapas)
+
+Visa sistema (PostgreSQL + serveris su sukompiliuota sąsaja) – dviejuose konteineriuose. Reikia tik „Docker Desktop“ (Node.js nebūtinas).
+
+**Paruošimas (vieną kartą):**
+
+```bash
+cp .env.example .env
+```
+
+`.env` – visa konteinerių konfigūracija (DB naudotojas ir slaptažodis, prievadas, `APP_URL`, `COOKIE_SECURE`, `SEED_DEMO`). Pavyzdinės reikšmės tinka vietiniam paleidimui.
+
+**Paleidimas (viena komanda):**
+
+```bash
+docker compose up --build
+```
+
+Atidaryti <http://localhost:8080>. Paleidžiant automatiškai pritaikomos migracijos ir įkeliami demo duomenys (žr. žemiau). Sustabdyti: `Ctrl+C` arba `docker compose down` (duomenys lieka tome; ištrinti kartu su jais – `docker compose down -v`).
+
+Konteinerių DB atskira nuo kūrimo DB (`docker-compose.dev.yml`, prievadas 5433), todėl abu būdai vienas kitam netrukdo.
+
+**Telefonu tame pačiame Wi-Fi:** `.env` nustatyti `APP_URL=http://<kompiuterio IP>:8080` ir paleisti iš naujo – QR kodai rodys į šį adresą.
+
+## Diegimas debesyje (Render)
+
+1. Repozitorija turi būti „GitHub“ (šaka su `render.yaml`).
+2. <https://render.com> → **New → Blueprint** → pasirinkti repozitoriją ir šaką → **Apply**. Render sukuria PostgreSQL DB ir paslaugą iš to paties `Dockerfile`.
+3. Po kelių minučių programa veikia `https://<paslauga>.onrender.com` (HTTPS). QR kodai automatiškai rodo į šį adresą.
+4. Pakartotinis diegimas – kiekvienas `git push` į tą šaką arba **Manual Deploy**.
+
+Nemokamas planas: paslauga „užmiega“ po 15 min. be lankytojų (pirmas atidarymas trunka ~1 min.), nemokama DB galioja 30 dienų.
 
 ## Pavyzdiniai duomenys
 
@@ -75,6 +124,44 @@ Kiti veiksmai: `npm run db:studio` (lentelių peržiūra naršyklėje), `npm run
 3. **Klaida.** Atsijungti → „Registruokis“ → slaptažodis `abc` → laukas pažymimas raudonai su paaiškinimu.
 4. **Klientų atskyrimas.** Prisijungti kaip `jonas` → matomas tik „Bendrabutis 204“. Atidaryti <http://localhost:5173/s/demo-skalbykle> (Tomo namų ūkio stotelė) → „Stotelė nerasta arba tu nesi šio namų ūkio narys“. Tas pats tiesiogiai per API grąžina 404.
 5. **Testai.** `npm test` → visi testai praeina.
+
+### III etapo demonstravimas
+
+Paleisti konteineriuose (`docker compose up --build`) ir atidaryti <http://localhost:8080>.
+
+1. **Atšaukimas.** `tomas` → <http://localhost:8080/s/demo-skalbykle> → „Pažymėti“ → atsiranda „Atšaukti … (N s)“ su atgaline atskaita → paspausti → būsena grįžta, įrašas dingsta iš istorijos.
+2. **Kliento konfigūracija.** `tomas` → „Demo namai“ → „Nustatymai“ → 120 → „Išsaugoti“. Prisijungus `jonas`, „Bendrabutis 204“ lieka 60 s. Įrodymas testu – `saas.test.js`.
+3. **Rolės.** `ieva` (narė) → „Demo namai“ → nustatymai tik skaitymui; tiesioginė API užklausa `PATCH /api/households/1/settings` → 403.
+4. **Izoliacija.** `jonas` → <http://localhost:8080/s/demo-skalbykle> → „Stotelė nerasta“.
+5. **Kokybės atributas ir II etapo veikimas.** `npm test` (reikia Node.js ir kūrimo DB: `npm run setup`) → 21 testas praeina, `concurrency.test.js` išspausdina 20 bandymų lentelę.
+
+## II ir III etapo pristatymas atskirai
+
+II etapo kodas užfiksuotas žyma `v0.2-etapas2`. Atskirame aplanke (nekeičiant šio):
+
+```bash
+git worktree add ../ROOMAPP-etapas2 v0.2-etapas2
+```
+
+Tame aplanke II etapas paleidžiamas su kūrimo DB (prievadas 5433):
+
+```bash
+cd ../ROOMAPP-etapas2
+npm install
+```
+
+Jei kūrimo DB konteineris `roomapp-db` jau veikia (paleistas iš šio aplanko), `npm run setup` jo sukurti iš naujo nebegali (tas pats konteinerio vardas) – tada vietoje jo:
+
+```bash
+cp server/.env.example server/.env
+npm run db:seed
+```
+
+```bash
+npm run dev
+```
+
+II etapas – <http://localhost:5173>, III etapas konteineriuose – <http://localhost:8080>. Abu gali veikti kartu: III etapo konteineriai turi atskirą DB.
 
 ## Darbo eiga (šakos)
 
