@@ -2,6 +2,7 @@ import { prisma } from '../db.js';
 import { HttpError } from '../lib/httpError.js';
 import { generateInviteCode, normalizeInviteCode } from '../lib/inviteCode.js';
 import { publicUser } from './auth.js';
+import { validateUndoWindow } from '../domain/stationEngine.js';
 
 const isUniqueViolation = (err) => err?.code === 'P2002';
 
@@ -97,8 +98,17 @@ export async function getHouseholdDetails(householdId, myRole) {
     name: household.name,
     inviteCode: household.inviteCode,
     role: myRole,
+    settings: { undoWindowSeconds: household.undoWindowSeconds },
     members: household.memberships.map((m) => ({ ...publicUser(m.user), role: m.role, joinedAt: m.joinedAt })),
   };
+}
+
+// Owner only (checked in the route): change this household's own settings.
+// Only this household's row is updated, so other households keep their values.
+export async function updateSettings(householdId, body) {
+  const undoWindowSeconds = validateUndoWindow(body?.undoWindowSeconds);
+  const household = await prisma.household.update({ where: { id: householdId }, data: { undoWindowSeconds } });
+  return { undoWindowSeconds: household.undoWindowSeconds };
 }
 
 // Owner only (checked in the route): replace the code, so old codes and QR photos stop working.

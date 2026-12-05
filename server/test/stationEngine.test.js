@@ -1,7 +1,7 @@
 // Unit tests of the core module (Station State Engine). No database needed.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { planAdvance, validateCycle } from '../src/domain/stationEngine.js';
+import { planAdvance, validateCycle, planUndo, validateUndoWindow } from '../src/domain/stationEngine.js';
 
 // A washing machine cycle: Įkrauta -> Skalbia -> Iškrauta -> (back to) Įkrauta.
 function washingMachine(currentName, version) {
@@ -45,4 +45,70 @@ test('cycle validation: 2–10 states, names trimmed, blanks dropped', () => {
   assert.throws(() => validateCycle(Array.from({ length: 11 }, (_, i) => `B${i}`)), { status: 400 });
   assert.throws(() => validateCycle(['A', 'x'.repeat(31)]), { status: 400 });
   assert.throws(() => validateCycle('ne masyvas'), { status: 400 });
+});
+
+// ---- Undo (rule 6) ----
+
+const ONA = 1;
+const JONAS = 2;
+const at = (hh, mm, ss) => new Date(Date.UTC(2026, 11, 6, hh, mm, ss));
+
+// Jonas at 12:00:00 pressed by mistake: Iškrauta -> Įkrauta (that made it version 10).
+function mistake() {
+  return {
+    station: { version: 10 },
+    event: { id: 7, userId: JONAS, fromState: { id: 3, name: 'Iškrauta' }, createdAt: at(12, 0, 0), undone: false },
+    lastEventId: 7,
+    seenVersion: 10,
+    windowSeconds: 60,
+  };
+}
+
+test('undo: within the window the station goes back to the previous state', () => {
+  const plan = planUndo({ ...mistake(), actor: { userId: JONAS, role: 'MEMBER' }, now: at(12, 0, 40) });
+  assert.equal(plan.to.name, 'Iškrauta');
+  assert.equal(plan.nextVersion, 11);
+});
+
+test('undo: boundary — exactly 60 s is allowed, 61 s is rejected (409)', () => {
+  const jonas = { userId: JONAS, role: 'MEMBER' };
+  assert.doesNotThrow(() => planUndo({ ...mistake(), actor: jonas, now: at(12, 1, 0) }));
+  assert.throws(() => planUndo({ ...mistake(), actor: jonas, now: at(12, 1, 1) }), { status: 409, message: /per 60 s/ });
+});
+
+test('undo: the stage 1 scenario — at 12:01:05 it is too late', () => {
+  assert.throws(
+    () => planUndo({ ...mistake(), actor: { userId: JONAS, role: 'MEMBER' }, now: at(12, 1, 5) }),
+    { status: 409 },
+  );
+});
+
+test('undo: the window comes from the household setting (120 s allows 90 s)', () => {
+  const plan = planUndo({ ...mistake(), windowSeconds: 120, actor: { userId: JONAS, role: 'MEMBER' }, now: at(12, 1, 30) });
+  assert.equal(plan.to.name, 'Iškrauta');
+});
+
+test('undo: another member may not undo it (403), the owner may', () => {
+  assert.throws(() => planUndo({ ...mistake(), actor: { userId: 99, role: 'MEMBER' }, now: at(12, 0, 10) }), { status: 403 });
+  assert.doesNotThrow(() => planUndo({ ...mistake(), actor: { userId: ONA, role: 'OWNER' }, now: at(12, 0, 10) }));
+});
+
+test('undo: only the last action, not an older or already undone one (409)', () => {
+  const jonas = { userId: JONAS, role: 'MEMBER' };
+  assert.throws(() => planUndo({ ...mistake(), lastEventId: 8, actor: jonas, now: at(12, 0, 10) }), { status: 409 });
+  const undone = { ...mistake(), actor: jonas, now: at(12, 0, 10) };
+  undone.event = { ...undone.event, undone: true };
+  assert.throws(() => planUndo(undone), { status: 409 });
+});
+
+test('undo: a stale version is a conflict (409), like advancing', () => {
+  assert.throws(
+    () => planUndo({ ...mistake(), seenVersion: 9, actor: { userId: JONAS, role: 'MEMBER' }, now: at(12, 0, 10) }),
+    { status: 409 },
+  );
+});
+
+test('settings: undo window must be a whole number from 10 to 300', () => {
+  assert.equal(validateUndoWindow(120), 120);
+  for (const bad of [9, 301, 60.5, '60', null]) assert.throws(() => validateUndoWindow(bad), { status: 400 });
 });

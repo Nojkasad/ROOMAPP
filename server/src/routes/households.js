@@ -7,6 +7,7 @@ import {
   joinHousehold,
   getHouseholdDetails,
   regenerateInviteCode,
+  updateSettings,
 } from '../services/households.js';
 import { createStation, listStations, listHouseholdEvents } from '../services/stations.js';
 
@@ -39,6 +40,12 @@ householdsRouter.get('/:householdId', requireMembership, async (req, res) => {
 // New invite code; old codes and QR photos stop working. OWNER only.
 householdsRouter.post('/:householdId/invite-code', requireMembership, requireRole('OWNER'), async (req, res) => {
   res.json(await regenerateInviteCode(req.membership.householdId));
+});
+
+// Household settings (client configuration), e.g. { undoWindowSeconds: 120 }. OWNER only:
+// a MEMBER gets 403 and nothing changes. Members read the values from GET /:householdId.
+householdsRouter.patch('/:householdId/settings', requireMembership, requireRole('OWNER'), async (req, res) => {
+  res.json({ settings: await updateSettings(req.membership.householdId, req.body) });
 });
 
 // Stations of a household. Body for POST: { name, states: ["Nešvarūs", "Plauna", "Švarūs"], icon? }

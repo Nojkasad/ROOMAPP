@@ -40,3 +40,44 @@ export function planAdvance(station, seenVersion) {
   const from = station.currentState;
   return { from, to: from.nextState, nextVersion: station.version + 1 };
 }
+
+// Client (tenant) configuration: each household chooses its own undo window.
+export const DEFAULT_UNDO_WINDOW = 60;
+export const MIN_UNDO_WINDOW = 10;
+export const MAX_UNDO_WINDOW = 300;
+
+export function validateUndoWindow(value) {
+  if (!Number.isInteger(value) || value < MIN_UNDO_WINDOW || value > MAX_UNDO_WINDOW) {
+    throw new HttpError(400, `Atšaukimo laikas turi būti nuo ${MIN_UNDO_WINDOW} iki ${MAX_UNDO_WINDOW} s`, 'undoWindowSeconds');
+  }
+  return value;
+}
+
+// Rule 6: undo is allowed only when
+//   (a) the action is the station's last action that isn't already undone,
+//   (b) at most windowSeconds have passed since it (the boundary itself still counts),
+//   (c) the person undoing did the action, or is the household OWNER.
+// Like advancing, it also needs the version the person saw (optimistic lock).
+// Result: the station goes back to the action's starting state and the version goes up by 1.
+//
+// station:     { version }
+// event:       { id, userId, fromState, createdAt, undone }   the action to undo
+// lastEventId: id of the station's latest action that isn't undone (null if none)
+// actor:       { userId, role }   who is undoing, and their role in the household
+// now:         Date   passed in, so tests control the clock
+export function planUndo({ station, event, lastEventId, actor, seenVersion, now, windowSeconds }) {
+  if (!Number.isInteger(seenVersion)) throw new HttpError(400, 'Trūksta stotelės versijos');
+  if (event.undone || event.id !== lastEventId) {
+    throw new HttpError(409, 'Atšaukti galima tik paskutinį stotelės veiksmą');
+  }
+  if (event.userId !== actor.userId && actor.role !== 'OWNER') {
+    throw new HttpError(403, 'Atšaukti gali tik veiksmą atlikęs žmogus arba savininkas');
+  }
+  const secondsPassed = (now.getTime() - event.createdAt.getTime()) / 1000;
+  if (secondsPassed > windowSeconds) {
+    throw new HttpError(409, `Atšaukti galima tik per ${windowSeconds} s`);
+  }
+  if (seenVersion !== station.version) throw new HttpError(409, CONFLICT_MESSAGE);
+
+  return { to: event.fromState, nextVersion: station.version + 1 };
+}

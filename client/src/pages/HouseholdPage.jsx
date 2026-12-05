@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { api } from '../api.js';
-import { Card, Button, ErrorText, EventList, CopyButton } from '../components/ui.jsx';
+import { Card, Button, Input, ErrorText, EventList, CopyButton } from '../components/ui.jsx';
 import { EmojiPicker } from '../components/EmojiPicker.jsx';
 
 // One household: its stations (with QR codes), a form to add a station, members and history.
@@ -59,6 +59,8 @@ export default function HouseholdPage() {
         </p>
       </Card>
 
+      <SettingsCard household={household} onSaved={load} />
+
       <h2 className="text-lg font-semibold">Stotelės</h2>
       {stations.length === 0 && <p className="text-slate-500 dark:text-neutral-400">Dar nėra stotelių. Sukurk pirmą žemiau.</p>}
       {stations.map((s) => <StationCard key={s.id} station={s} />)}
@@ -82,6 +84,57 @@ export default function HouseholdPage() {
         <EventList events={events} />
       </Card>
     </>
+  );
+}
+
+// This household's own settings (client configuration). Only the OWNER can change them;
+// the server enforces that too (PATCH .../settings answers 403 to a member).
+function SettingsCard({ household, onSaved }) {
+  const current = household.settings.undoWindowSeconds;
+  const [value, setValue] = useState(String(current));
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const isOwner = household.role === 'OWNER';
+
+  async function save(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      await api('PATCH', `/households/${household.id}/settings`, { undoWindowSeconds: Number(value) });
+      await onSaved();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card className="space-y-2 text-sm">
+      <h2 className="text-lg font-semibold">Nustatymai</h2>
+      {isOwner ? (
+        <form onSubmit={save} className="flex items-end gap-2">
+          <div className="flex-1">
+            <Input
+              label="Kiek sekundžių galima atšaukti veiksmą"
+              type="number"
+              min={10}
+              max={300}
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              hint="Nuo 10 iki 300 s. Galioja tik šiam namų ūkiui."
+              error={error || undefined}
+            />
+          </div>
+          <Button type="submit" disabled={busy || Number(value) === current} className="mb-6">Išsaugoti</Button>
+        </form>
+      ) : (
+        <p className="text-slate-600 dark:text-neutral-400">
+          Veiksmą galima atšaukti per <b className="text-slate-900 dark:text-neutral-100">{current} s</b>. Keisti gali tik savininkas.
+        </p>
+      )}
+    </Card>
   );
 }
 
