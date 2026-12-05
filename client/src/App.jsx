@@ -1,28 +1,24 @@
-import { useEffect, useState } from 'react';
+import { Routes, Route, Link } from 'react-router';
+import { RequireAuth } from './auth.jsx';
+import { Layout } from './components/Layout.jsx';
+import LoginPage from './pages/LoginPage.jsx';
+import HouseholdsPage from './pages/HouseholdsPage.jsx';
+import HouseholdPage from './pages/HouseholdPage.jsx';
+import StationPage from './pages/StationPage.jsx';
 
-// Stage 1 shell: shows that the client loads, Tailwind works,
-// and the /api proxy reaches the Express server.
+// Every screen of the app. Pages that need a login are wrapped in RequireAuth.
 export default function App() {
-  const [api, setApi] = useState('checking');
-
-  useEffect(() => {
-    fetch('/api/health')
-      .then((res) => (res.ok ? res.json() : Promise.reject(res.status)))
-      .then((data) => setApi(data.status === 'ok' ? 'ok' : 'error'))
-      .catch(() => setApi('error'));
-  }, []);
-
-  const badge = {
-    checking: 'bg-gray-200 text-gray-700',
-    ok: 'bg-green-100 text-green-800',
-    error: 'bg-red-100 text-red-800',
-  }[api];
-
   return (
-    <main className="min-h-screen flex flex-col items-center justify-center gap-4 bg-slate-50 p-4">
-      <h1 className="text-4xl font-bold text-slate-900">ROOMAPP</h1>
-      <p className="text-slate-600">Namų ruošos darbų sekimas su QR kodais</p>
-      <span className={`rounded-full px-4 py-1 text-sm font-medium ${badge}`}>API: {api}</span>
-    </main>
+    <Layout>
+      <Routes>
+        <Route path="/login" element={<LoginPage key="login" mode="login" />} />
+        <Route path="/register" element={<LoginPage key="register" mode="register" />} />
+        <Route path="/" element={<RequireAuth><HouseholdsPage /></RequireAuth>} />
+        <Route path="/h/:householdId" element={<RequireAuth><HouseholdPage /></RequireAuth>} />
+        {/* What a station's QR code opens */}
+        <Route path="/s/:slug" element={<RequireAuth><StationPage /></RequireAuth>} />
+        <Route path="*" element={<p>Puslapis nerastas. <Link to="/" className="text-indigo-600 dark:text-indigo-400">Į pradžią</Link></p>} />
+      </Routes>
+    </Layout>
   );
 }

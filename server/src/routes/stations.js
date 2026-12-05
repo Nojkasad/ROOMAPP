@@ -15,7 +15,7 @@ stationsRouter.use(requireAuth);
 async function requireStationAccess(req, res, next) {
   const station = await findStationBySlug(req.params.slug);
   if (!station || !(await findMembership(req.user.id, station.householdId))) {
-    throw new HttpError(404, 'Station not found');
+    throw new HttpError(404, 'Stotelė nerasta');
   }
   req.station = station;
   next();

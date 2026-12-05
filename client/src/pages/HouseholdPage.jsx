@@ -1,0 +1,231 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router';
+import { api } from '../api.js';
+import { Card, Button, ErrorText, EventList, CopyButton } from '../components/ui.jsx';
+import { EmojiPicker } from '../components/EmojiPicker.jsx';
+
+// One household: its stations (with QR codes), a form to add a station, members and history.
+export default function HouseholdPage() {
+  const { householdId } = useParams();
+  const [household, setHousehold] = useState(null);
+  const [stations, setStations] = useState([]);
+  const [events, setEvents] = useState([]);
+  const [error, setError] = useState('');
+  const [showForm, setShowForm] = useState(false);
+
+  // Three requests in parallel; the server checks membership on each one.
+  const load = useCallback(async () => {
+    try {
+      const [h, s, e] = await Promise.all([
+        api('GET', `/households/${householdId}`),
+        api('GET', `/households/${householdId}/stations`),
+        api('GET', `/households/${householdId}/events`),
+      ]);
+      setHousehold(h.household);
+      setStations(s.stations);
+      setEvents(e.events);
+    } catch (err) {
+      setError(err.status === 404 ? 'Namų ūkis nerastas arba tu nesi jo narys.' : err.message);
+    }
+  }, [householdId]);
+
+  useEffect(() => { load(); }, [load]);
+
+  if (error) {
+    return (
+      <>
+        <ErrorText error={error} />
+        <Link to="/" className="inline-block py-1 text-sm text-indigo-600 dark:text-indigo-400">← Mano namų ūkiai</Link>
+      </>
+    );
+  }
+  if (!household) return <p className="text-slate-500 dark:text-neutral-400">Kraunama…</p>;
+
+  return (
+    <>
+      <div>
+        <Link to="/" className="inline-block py-1 text-sm text-indigo-600 dark:text-indigo-400">← Mano namų ūkiai</Link>
+        <h1 className="text-2xl font-semibold">{household.name}</h1>
+      </div>
+
+      <Card className="space-y-2 text-sm">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="text-slate-600 dark:text-neutral-400">Pakvietimo kodas:</span>
+          <b className="font-mono text-base tracking-wider">{household.inviteCode}</b>
+          <CopyButton text={household.inviteCode} label="Kopijuoti kodą" />
+        </div>
+        <p className="text-slate-600 dark:text-neutral-400">
+          Nariai: <span className="text-slate-900 dark:text-neutral-100">{household.members.map((m) => m.displayName).join(', ')}</span>
+        </p>
+      </Card>
+
+      <h2 className="text-lg font-semibold">Stotelės</h2>
+      {stations.length === 0 && <p className="text-slate-500 dark:text-neutral-400">Dar nėra stotelių. Sukurk pirmą žemiau.</p>}
+      {stations.map((s) => <StationCard key={s.id} station={s} />)}
+
+      {/* Creating a station is rare, so the form stays hidden behind a button.
+          Exception: an empty household shows it straight away, so a new user knows what to do. */}
+      {showForm || stations.length === 0 ? (
+        <NewStationForm
+          householdId={householdId}
+          onCreated={() => { setShowForm(false); load(); }}
+          onCancel={stations.length > 0 ? () => setShowForm(false) : null}
+        />
+      ) : (
+        <Button variant="secondary" onClick={() => setShowForm(true)} className="w-full">
+          + Nauja stotelė
+        </Button>
+      )}
+
+      <Card>
+        <h2 className="mb-2 text-lg font-semibold">Istorija</h2>
+        <EventList events={events} />
+      </Card>
+    </>
+  );
+}
+
+// A station card is information only: name and current state, press it to see the latest changes
+// and the QR code. Changing the state happens on the station page the QR opens (/s/<slug>).
+function StationCard({ station }) {
+  const [open, setOpen] = useState(false);
+  return (
+    // Not <Card>: its padding would wrap the button, and the whole card should be clickable.
+    <section className="rounded-xl bg-white dark:bg-neutral-900 shadow-sm ring-1 ring-slate-200 dark:ring-neutral-800">
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        className="flex w-full items-center gap-3 rounded-xl p-4 text-left hover:bg-slate-50 dark:hover:bg-neutral-800"
+      >
+        <div className="min-w-0 flex-1">
+          <h3 className="text-lg font-semibold">
+            {station.icon && <span className="mr-1">{station.icon}</span>}
+            {station.name}
+          </h3>
+          <p>
+            <span className="text-slate-500 dark:text-neutral-400">Dabar: </span>
+            <b className="text-slate-900 dark:text-neutral-100">{station.currentState.name}</b>
+          </p>
+        </div>
+        <span aria-hidden="true" className={`text-slate-400 dark:text-neutral-500 transition-transform ${open ? 'rotate-180' : ''}`}>▾</span>
+      </button>
+      {open && (
+        <div className="flex gap-4 border-t border-slate-100 dark:border-neutral-800 p-4 pt-3">
+          <div className="min-w-0 flex-1">
+            <h4 className="text-sm font-medium text-slate-600 dark:text-neutral-400">Paskutiniai pakeitimai</h4>
+            <EventList events={station.history} showStation={false} />
+          </div>
+          <img src={`/api/stations/${station.slug}/qr`} alt={`QR: ${station.name}`} className="h-24 w-24 shrink-0 rounded bg-white p-1" />
+        </div>
+      )}
+    </section>
+  );
+}
+
+const MIN_STATES = 2;
+const MAX_STATES = 10;
+const emptyStates = () => Array(MIN_STATES).fill('');
+
+// One row per state, in cycle order; the last state loops back to the first.
+// Each row is a separate field so later milestones can add a preset timer next to the name
+// (the row then becomes { name, timerMinutes } instead of a plain string).
+function NewStationForm({ householdId, onCreated, onCancel }) {
+  const [name, setName] = useState('');
+  const [icon, setIcon] = useState('');
+  const [states, setStates] = useState(emptyStates);
+  const [error, setError] = useState('');
+
+  const setState = (i, value) => setStates(states.map((s, j) => (j === i ? value : s)));
+  const addState = () => {
+    setStates([...states, '']);
+    setError('');
+  };
+  const atMinimum = states.length <= MIN_STATES;
+  const minMessage = `Stotelė turi turėti bent ${MIN_STATES} būsenas`;
+  // At the minimum the ✕ stays visible but grey. Hovering shows why (title);
+  // phones have no hover, so tapping it shows the same message instead.
+  function removeState(i) {
+    if (atMinimum) return setError(minMessage);
+    setStates(states.filter((_, j) => j !== i));
+  }
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    setError('');
+    try {
+      await api('POST', `/households/${householdId}/stations`, { name, icon, states });
+      setName('');
+      setIcon('');
+      setStates(emptyStates());
+      onCreated();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  return (
+    <Card>
+      <form onSubmit={handleSubmit} className="space-y-3">
+        <h2 className="text-lg font-semibold">Nauja stotelė</h2>
+        <div>
+          <span className="mb-1 block text-sm text-slate-600 dark:text-neutral-400">Ikona ir pavadinimas</span>
+          <div className="flex gap-2">
+            <EmojiPicker value={icon} onChange={setIcon} />
+            <input
+              className="min-w-0 flex-1 rounded-lg border border-slate-300 dark:border-neutral-600 px-3 py-2 focus:border-indigo-500 focus:outline-none"
+              placeholder="pvz. Gėlės"
+              aria-label="Pavadinimas"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={50}
+              required
+            />
+          </div>
+        </div>
+        <div className="space-y-2">
+          <span className="block text-sm text-slate-600 dark:text-neutral-400">Būsenos (ciklo tvarka, po paskutinės grįžtama į pirmą)</span>
+          {states.map((s, i) => (
+            <div key={i} className="flex items-center gap-2">
+              <span className="w-5 text-right text-sm text-slate-400 dark:text-neutral-500">{i + 1}.</span>
+              <input
+                className="min-w-0 flex-1 rounded-lg border border-slate-300 dark:border-neutral-600 px-3 py-2 focus:border-indigo-500 focus:outline-none"
+                placeholder={['pvz. Sausa', 'pvz. Palaistyta'][i] ?? 'Būsenos pavadinimas'}
+                aria-label={`Būsena ${i + 1}`}
+                value={s}
+                onChange={(e) => setState(i, e.target.value)}
+                maxLength={30}
+                required
+              />
+              {/* Later: preset timer input for this state goes here */}
+              <button
+                type="button"
+                onClick={() => removeState(i)}
+                // aria-disabled instead of disabled: a disabled button gets no hover/click,
+                // so the tooltip and the tap message would never show.
+                aria-disabled={atMinimum}
+                title={atMinimum ? minMessage : `Pašalinti būseną ${i + 1}`}
+                className={`rounded-lg px-2 py-1 ${
+                  atMinimum ? 'cursor-not-allowed text-slate-300 dark:text-neutral-600' : 'text-slate-400 dark:text-neutral-500 hover:bg-slate-100 dark:hover:bg-neutral-700 hover:text-red-600 dark:hover:text-red-400'
+                }`}
+                aria-label={`Pašalinti būseną ${i + 1}`}
+              >
+                ✕
+              </button>
+            </div>
+          ))}
+          {states.length < MAX_STATES && (
+            <button type="button" onClick={addState} className="text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:underline">
+              + Pridėti būseną
+            </button>
+          )}
+        </div>
+        <ErrorText error={error} />
+        <div className="flex gap-2">
+          <Button type="submit">Sukurti stotelę</Button>
+          {onCancel && <Button type="button" variant="secondary" onClick={onCancel}>Atšaukti</Button>}
+        </div>
+      </form>
+    </Card>
+  );
+}

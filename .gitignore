@@ -11,4 +11,4 @@ server/src/generated/
 !.env.example
 
 # Local Claude Code settings
-.claude/settings.local.json
+.claude/

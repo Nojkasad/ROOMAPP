@@ -38,7 +38,7 @@ function eventView(e) {
     id: e.id,
     createdAt: e.createdAt,
     user: publicUser(e.user),
-    station: { id: e.station.id, name: e.station.name, slug: e.station.publicSlug },
+    station: { id: e.station.id, name: e.station.name, icon: e.station.icon, slug: e.station.publicSlug },
     from: e.fromState.name,
     to: e.toState.name,
   };
@@ -70,13 +70,13 @@ export async function createStationWithCycle(tx, { householdId, name, icon, publ
 
 function validateStationInput(body) {
   const name = typeof body?.name === 'string' ? body.name.trim() : '';
-  if (name.length < 1 || name.length > 50) throw new HttpError(400, 'Station name must be 1-50 characters');
+  if (name.length < 1 || name.length > 50) throw new HttpError(400, 'Stotelės pavadinimas turi būti 1–50 simbolių');
 
   const stateNames = Array.isArray(body?.states)
     ? body.states.map((s) => (typeof s === 'string' ? s.trim() : '')).filter(Boolean)
     : [];
-  if (stateNames.length < 2 || stateNames.length > 10) throw new HttpError(400, 'A station needs 2-10 states');
-  if (stateNames.some((s) => s.length > 30)) throw new HttpError(400, 'State names must be at most 30 characters');
+  if (stateNames.length < 2 || stateNames.length > 10) throw new HttpError(400, 'Stotelė turi turėti nuo 2 iki 10 būsenų');
+  if (stateNames.some((s) => s.length > 30)) throw new HttpError(400, 'Būsenos pavadinimas gali būti iki 30 simbolių');
 
   const icon = typeof body?.icon === 'string' && body.icon.trim() ? body.icon.trim().slice(0, 30) : null;
   return { name, stateNames, icon };
@@ -108,13 +108,18 @@ export async function createStation(householdId, body) {
   throw new Error('Could not generate a unique station slug');
 }
 
+// Household page: every station with its last 3 changes, so the card can show them
+// and be advanced right there. Still one findMany: Prisma fetches the events per station.
 export async function listStations(householdId) {
   const stations = await prisma.station.findMany({
     where: { householdId },
     orderBy: { id: 'asc' },
-    include: STATION_INCLUDE,
+    include: {
+      ...STATION_INCLUDE,
+      events: { where: { undone: false }, orderBy: { createdAt: 'desc' }, take: 3, include: EVENT_INCLUDE },
+    },
   });
-  return stations.map(stationView);
+  return stations.map((st) => ({ ...stationView(st), history: st.events.map(eventView) }));
 }
 
 // Station by its QR slug, or null. The route checks membership afterwards.
@@ -141,8 +146,8 @@ export async function getStationPage(station) {
 // The UPDATE and the event are in one transaction: either both are saved or neither.
 export async function advanceStation(userId, station, body) {
   const version = Number(body?.version);
-  if (!Number.isInteger(version)) throw new HttpError(400, 'version is required');
-  if (version !== station.version) throw new HttpError(409, 'Station was already changed, refresh');
+  if (!Number.isInteger(version)) throw new HttpError(400, 'Trūksta stotelės versijos');
+  if (version !== station.version) throw new HttpError(409, 'Stotelė ką tik pakeista, atnaujink puslapį');
 
   const from = station.currentState;
   const to = from.nextState;
@@ -152,7 +157,7 @@ export async function advanceStation(userId, station, body) {
       where: { id: station.id, version },
       data: { currentStateId: to.id, version: { increment: 1 } },
     });
-    if (updated.count === 0) throw new HttpError(409, 'Station was already changed, refresh');
+    if (updated.count === 0) throw new HttpError(409, 'Stotelė ką tik pakeista, atnaujink puslapį');
 
     await tx.event.create({ data: { stationId: station.id, userId, fromStateId: from.id, toStateId: to.id } });
   });

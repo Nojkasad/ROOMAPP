@@ -23,6 +23,6 @@ export async function authenticate(req, res, next) {
 
 // Put in front of routes that need a logged-in user. Stops the request with 401 otherwise.
 export function requireAuth(req, res, next) {
-  if (!req.user) throw new HttpError(401, 'Not logged in');
+  if (!req.user) throw new HttpError(401, 'Neprisijungta');
   next();
 }

@@ -54,7 +54,7 @@ async function main() {
     const washer = await createStationWithCycle(tx, {
       householdId: household.id,
       name: 'Skalbimo mašina',
-      icon: 'washing-machine',
+      icon: '🧺',
       publicSlug: 'demo-skalbykle',
       stateNames: ['Įkrauta', 'Skalbia', 'Iškrauta'],
     });
@@ -66,7 +66,7 @@ async function main() {
     const dishwasher = await createStationWithCycle(tx, {
       householdId: household.id,
       name: 'Indaplovė',
-      icon: 'dishwasher',
+      icon: '🍽️',
       publicSlug: 'demo-indaplove',
       stateNames: ['Nešvarūs', 'Plauna', 'Švarūs', 'Iškrauti'],
     });
