@@ -1,0 +1,9 @@
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+server/src/generated
+.git
+.github
+.claude
+*.log
