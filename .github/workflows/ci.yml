@@ -11,29 +11,35 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+
+    # Ta pati PostgreSQL versija kaip docker-compose.yml, tas pats prievadas (5433),
+    # todėl testai naudoja tą patį server/.env.test kaip ir vietoje.
+    services:
+      db:
+        image: postgres:16
+        env:
+          POSTGRES_USER: roomapp
+          POSTGRES_PASSWORD: roomapp
+          POSTGRES_DB: roomapp
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U roomapp -d roomapp"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
     steps:
       - uses: actions/checkout@v4
 
-      # Kol technologijos nepatvirtintos ir kodo dar nėra, žingsnis praleidžiamas.
-      # Pasirinkus technologijas, šį failą reikės papildyti (pvz., Node.js, Python ar Java).
-      - name: Patikrinti, ar yra projektas
-        id: detect
-        run: |
-          if [ -f package.json ]; then echo "kind=node" >> "$GITHUB_OUTPUT"; else echo "kind=none" >> "$GITHUB_OUTPUT"; fi
-
       - name: Node.js
-        if: steps.detect.outputs.kind == 'node'
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
 
+      # npm test pats sukuria testų duomenų bazę roomapp_test ir pritaiko migracijas (server "pretest").
       - name: Įdiegti priklausomybes ir paleisti testus
-        if: steps.detect.outputs.kind == 'node'
         run: |
           npm ci
           npm test
-
-      - name: Kodo dar nėra
-        if: steps.detect.outputs.kind == 'none'
-        run: echo "Projekto kodo dar nėra - testai praleidžiami."

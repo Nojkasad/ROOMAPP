@@ -84,7 +84,7 @@ export default function LoginPage({ mode }) {
       </Link>
       {/* Demo accounts: only in development (npm run dev), never in a production build */}
       {isLogin && import.meta.env.DEV && (
-        <p className="mt-2 text-xs text-slate-500 dark:text-neutral-400">Demo: tomas / demo1234 arba ieva / demo1234</p>
+        <p className="mt-2 text-xs text-slate-500 dark:text-neutral-400">Demo (slaptažodis demo1234): tomas, ieva – „Demo namai“; jonas, ona – „Bendrabutis 204“</p>
       )}
     </Card>
   );

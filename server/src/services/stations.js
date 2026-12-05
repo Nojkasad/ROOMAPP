@@ -3,6 +3,7 @@ import { prisma } from '../db.js';
 import { HttpError } from '../lib/httpError.js';
 import { stationUrl } from '../lib/qr.js';
 import { publicUser } from './auth.js';
+import { validateCycle, planAdvance, CONFLICT_MESSAGE } from '../domain/stationEngine.js';
 
 const isUniqueViolation = (err) => err?.code === 'P2002';
 
@@ -72,11 +73,7 @@ function validateStationInput(body) {
   const name = typeof body?.name === 'string' ? body.name.trim() : '';
   if (name.length < 1 || name.length > 50) throw new HttpError(400, 'Stotelės pavadinimas turi būti 1–50 simbolių');
 
-  const stateNames = Array.isArray(body?.states)
-    ? body.states.map((s) => (typeof s === 'string' ? s.trim() : '')).filter(Boolean)
-    : [];
-  if (stateNames.length < 2 || stateNames.length > 10) throw new HttpError(400, 'Stotelė turi turėti nuo 2 iki 10 būsenų');
-  if (stateNames.some((s) => s.length > 30)) throw new HttpError(400, 'Būsenos pavadinimas gali būti iki 30 simbolių');
+  const stateNames = validateCycle(body?.states);
 
   const icon = typeof body?.icon === 'string' && body.icon.trim() ? body.icon.trim().slice(0, 30) : null;
   return { name, stateNames, icon };
@@ -139,25 +136,21 @@ export async function getStationPage(station) {
 }
 
 // Move the station one step forward in its cycle and record who did it.
+// The rules (next state, version check) are in domain/stationEngine.js; this function saves the result.
 //
-// Optimistic lock: the client sends the version it saw. The UPDATE only matches if the version
-// is still the same, and it adds 1. If two people press "Next" at the same time, the second
-// UPDATE matches 0 rows -> 409, instead of the station silently skipping a state.
+// The UPDATE repeats the version check in the database: if two people press "Next" at the
+// same moment, both pass planAdvance, but only one UPDATE matches -> the other gets 409,
+// instead of the station silently skipping a state.
 // The UPDATE and the event are in one transaction: either both are saved or neither.
 export async function advanceStation(userId, station, body) {
-  const version = Number(body?.version);
-  if (!Number.isInteger(version)) throw new HttpError(400, 'Trūksta stotelės versijos');
-  if (version !== station.version) throw new HttpError(409, 'Stotelė ką tik pakeista, atnaujink puslapį');
-
-  const from = station.currentState;
-  const to = from.nextState;
+  const { from, to, nextVersion } = planAdvance(station, body?.version);
 
   await prisma.$transaction(async (tx) => {
     const updated = await tx.station.updateMany({
-      where: { id: station.id, version },
-      data: { currentStateId: to.id, version: { increment: 1 } },
+      where: { id: station.id, version: station.version },
+      data: { currentStateId: to.id, version: nextVersion },
     });
-    if (updated.count === 0) throw new HttpError(409, 'Stotelė ką tik pakeista, atnaujink puslapį');
+    if (updated.count === 0) throw new HttpError(409, CONFLICT_MESSAGE);
 
     await tx.event.create({ data: { stationId: station.id, userId, fromStateId: from.id, toStateId: to.id } });
   });
