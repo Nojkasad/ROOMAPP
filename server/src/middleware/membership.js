@@ -12,10 +12,10 @@ export async function findMembership(userId, householdId) {
 // so outsiders can't even find out which household IDs exist.
 export async function requireMembership(req, res, next) {
   const householdId = Number(req.params.householdId);
-  if (!Number.isInteger(householdId) || householdId <= 0) throw new HttpError(404, 'Household not found');
+  if (!Number.isInteger(householdId) || householdId <= 0) throw new HttpError(404, 'Namų ūkis nerastas');
 
   const membership = await findMembership(req.user.id, householdId);
-  if (!membership) throw new HttpError(404, 'Household not found');
+  if (!membership) throw new HttpError(404, 'Namų ūkis nerastas');
 
   req.membership = membership; // routes read req.membership.householdId and req.membership.role
   next();
@@ -25,7 +25,7 @@ export async function requireMembership(req, res, next) {
 // 403 is fine here: the caller is a member, so they already know the household exists.
 export function requireRole(...roles) {
   return (req, res, next) => {
-    if (!roles.includes(req.membership.role)) throw new HttpError(403, `Only ${roles.join(' or ')} can do this`);
+    if (!roles.includes(req.membership.role)) throw new HttpError(403, `Neturi teisės: reikia rolės ${roles.join(' arba ')}`);
     next();
   };
 }

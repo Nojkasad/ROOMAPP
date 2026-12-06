@@ -7,7 +7,7 @@ const isUniqueViolation = (err) => err?.code === 'P2002';
 
 function validateName(body) {
   const name = typeof body?.name === 'string' ? body.name.trim() : '';
-  if (name.length < 1 || name.length > 50) throw new HttpError(400, 'Household name must be 1-50 characters');
+  if (name.length < 1 || name.length > 50) throw new HttpError(400, 'Namų ūkio pavadinimas turi būti 1–50 simbolių');
   return name;
 }
 
@@ -60,7 +60,7 @@ async function findByInviteCode(input) {
         include: { _count: { select: { memberships: true } } },
       })
     : null;
-  if (!household) throw new HttpError(404, 'Invite code not found');
+  if (!household) throw new HttpError(404, 'Toks pakvietimo kodas nerastas');
   return household;
 }
 
@@ -80,7 +80,7 @@ export async function joinHousehold(userId, body) {
     await prisma.membership.create({ data: { userId, householdId: household.id, role: 'MEMBER' } });
   } catch (err) {
     // The composite primary key (userId, householdId) makes a second membership impossible.
-    if (isUniqueViolation(err)) throw new HttpError(409, 'You are already a member of this household');
+    if (isUniqueViolation(err)) throw new HttpError(409, 'Tu jau esi šio namų ūkio narys');
     throw err;
   }
   return { id: household.id, name: household.name, role: 'MEMBER', memberCount: household._count.memberships + 1 };

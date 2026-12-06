@@ -1,1 +1,6 @@
 @import "tailwindcss";
+
+/* Dark mode follows the device setting (Tailwind's dark: classes use the same media query).
+   color-scheme makes inputs, scrollbars and autofill switch too. */
+:root { color-scheme: light dark; }
+body { @apply bg-slate-50 dark:bg-neutral-950; }

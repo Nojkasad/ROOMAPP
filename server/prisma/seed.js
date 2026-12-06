@@ -1,15 +1,20 @@
 // Demo data for development and the presentation.
 // Run with: npm run db:seed   (safe to run again: it replaces only the demo data)
+//
+// Two separate households = two clients (tenants), each with its own users and stations.
+// Nobody is a member of both, so the presentation can show that one can't see the other.
 import bcrypt from 'bcrypt';
 import { prisma } from '../src/db.js';
 import { createStationWithCycle } from '../src/services/stations.js'; // same code the API uses
 
 const DEMO_PASSWORD = 'demo1234';
 const DEMO_USERS = [
-  { username: 'tomas', displayName: 'Tomas' },
-  { username: 'ieva', displayName: 'Ieva' },
+  { username: 'tomas', displayName: 'Tomas' }, // household 1
+  { username: 'ieva', displayName: 'Ieva' }, //   household 1
+  { username: 'jonas', displayName: 'Jonas' }, // household 2
+  { username: 'ona', displayName: 'Ona' }, //     household 2
 ];
-const DEMO_INVITE_CODE = 'DEMO2026';
+const DEMO_INVITE_CODES = ['DEMO2026', 'DEMO2027'];
 
 const minutesAgo = (m) => new Date(Date.now() - m * 60_000);
 
@@ -30,17 +35,17 @@ async function main() {
 
   await prisma.$transaction(async (tx) => {
     // Remove previous demo data only. Cascades delete memberships, stations, states and events.
-    await tx.household.deleteMany({ where: { inviteCode: DEMO_INVITE_CODE } });
+    await tx.household.deleteMany({ where: { inviteCode: { in: DEMO_INVITE_CODES } } });
     await tx.user.deleteMany({ where: { username: { in: DEMO_USERS.map((u) => u.username) } } });
 
-    const [tomas, ieva] = await Promise.all(
+    const [tomas, ieva, jonas, ona] = await Promise.all(
       DEMO_USERS.map((u) => tx.user.create({ data: { ...u, passwordHash } })),
     );
 
     const household = await tx.household.create({
       data: {
         name: 'Demo namai',
-        inviteCode: DEMO_INVITE_CODE,
+        inviteCode: DEMO_INVITE_CODES[0],
         memberships: {
           create: [
             { userId: tomas.id, role: 'OWNER' },
@@ -54,7 +59,7 @@ async function main() {
     const washer = await createStationWithCycle(tx, {
       householdId: household.id,
       name: 'Skalbimo mašina',
-      icon: 'washing-machine',
+      icon: '🧺',
       publicSlug: 'demo-skalbykle',
       stateNames: ['Įkrauta', 'Skalbia', 'Iškrauta'],
     });
@@ -66,18 +71,54 @@ async function main() {
     const dishwasher = await createStationWithCycle(tx, {
       householdId: household.id,
       name: 'Indaplovė',
-      icon: 'dishwasher',
+      icon: '🍽️',
       publicSlug: 'demo-indaplove',
       stateNames: ['Nešvarūs', 'Plauna', 'Švarūs', 'Iškrauti'],
     });
     const [dirty, washing] = dishwasher.states;
     await advance(tx, { station: dishwasher.station, from: dirty, to: washing, user: ieva, at: minutesAgo(20) });
+
+    // Household 2: a different client with its own members and stations.
+    const dorm = await tx.household.create({
+      data: {
+        name: 'Bendrabutis 204',
+        inviteCode: DEMO_INVITE_CODES[1],
+        memberships: {
+          create: [
+            { userId: jonas.id, role: 'OWNER' },
+            { userId: ona.id, role: 'MEMBER' },
+          ],
+        },
+      },
+    });
+
+    // Bin: Pilna -> Išnešta -> back to Pilna
+    const bin = await createStationWithCycle(tx, {
+      householdId: dorm.id,
+      name: 'Šiukšlės',
+      icon: '🗑️',
+      publicSlug: 'demo-siuksles',
+      stateNames: ['Pilna', 'Išnešta'],
+    });
+    const [full, emptied] = bin.states;
+    await advance(tx, { station: bin.station, from: full, to: emptied, user: ona, at: minutesAgo(90) });
+
+    // Cat: Nepašertas -> Pašertas -> back to Nepašertas
+    const cat = await createStationWithCycle(tx, {
+      householdId: dorm.id,
+      name: 'Katinas',
+      icon: '🐈',
+      publicSlug: 'demo-katinas',
+      stateNames: ['Nepašertas', 'Pašertas'],
+    });
+    const [hungry, fed] = cat.states;
+    await advance(tx, { station: cat.station, from: hungry, to: fed, user: jonas, at: minutesAgo(30) });
   });
 
   console.log('Seed done.');
-  console.log(`  Users: ${DEMO_USERS.map((u) => u.username).join(', ')} (password: ${DEMO_PASSWORD})`);
-  console.log(`  Household invite code: ${DEMO_INVITE_CODE}`);
-  console.log('  Station pages: /s/demo-skalbykle, /s/demo-indaplove');
+  console.log(`  Password for all demo users: ${DEMO_PASSWORD}`);
+  console.log(`  "Demo namai" (${DEMO_INVITE_CODES[0]}): tomas, ieva  -> /s/demo-skalbykle, /s/demo-indaplove`);
+  console.log(`  "Bendrabutis 204" (${DEMO_INVITE_CODES[1]}): jonas, ona -> /s/demo-siuksles, /s/demo-katinas`);
 }
 
 main()

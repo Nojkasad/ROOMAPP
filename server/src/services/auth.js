@@ -16,18 +16,19 @@ const asString = (v) => (typeof v === 'string' ? v : '');
 
 function validateRegistration(body) {
   const username = asString(body?.username).trim().toLowerCase();
-  const displayName = asString(body?.displayName).trim();
+  // Optional: if left empty, people see the username instead.
+  const displayName = asString(body?.displayName).trim() || username;
   const password = asString(body?.password);
 
   if (!USERNAME_RE.test(username)) {
-    throw new HttpError(400, 'Username must be 3-30 characters: lowercase letters, digits or _');
+    throw new HttpError(400, 'Vartotojo vardas: 3–30 simbolių, tik raidės a–z, skaičiai ir _', 'username');
   }
-  if (displayName.length < 1 || displayName.length > 50) {
-    throw new HttpError(400, 'Display name must be 1-50 characters');
+  if (displayName.length > 50) {
+    throw new HttpError(400, 'Rodomas vardas gali būti iki 50 simbolių', 'displayName');
   }
   if (password.length < 8 || password.length > 72) {
     // bcrypt only uses the first 72 bytes, so longer passwords would be silently cut.
-    throw new HttpError(400, 'Password must be 8-72 characters');
+    throw new HttpError(400, 'Slaptažodis turi būti 8–72 simbolių', 'password');
   }
   return { username, displayName, password };
 }
@@ -41,7 +42,7 @@ export async function registerUser(body) {
   } catch (err) {
     // P2002 = unique constraint failed. Letting the database decide avoids a race
     // where two people register the same name at the same moment.
-    if (err.code === 'P2002') throw new HttpError(409, 'Username is already taken');
+    if (err.code === 'P2002') throw new HttpError(409, 'Toks vartotojo vardas jau užimtas', 'username');
     throw err;
   }
 }
@@ -54,6 +55,6 @@ export async function verifyCredentials(body) {
   const ok = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
 
   // Same message for "no such user" and "wrong password": don't reveal which usernames exist.
-  if (!user || !ok) throw new HttpError(401, 'Wrong username or password');
+  if (!user || !ok) throw new HttpError(401, 'Neteisingas vartotojo vardas arba slaptažodis');
   return user;
 }

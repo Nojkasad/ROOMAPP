@@ -28,7 +28,7 @@ export function createApp() {
 
   // Any /api route that didn't match above.
   app.use((req, res) => {
-    res.status(404).json({ error: 'Not found' });
+    res.status(404).json({ error: 'Nerasta' });
   });
 
   // Central error handler: Express recognises it by the 4 arguments.
@@ -37,7 +37,7 @@ export function createApp() {
   app.use((err, req, res, next) => {
     const status = err.status || 500;
     if (status >= 500) console.error(err);
-    res.status(status).json({ error: err.expose ? err.message : 'Internal server error' });
+    res.status(status).json(err.expose ? { error: err.message, field: err.field } : { error: 'Serverio klaida' });
   });
 
   return app;
