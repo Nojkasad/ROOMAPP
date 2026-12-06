@@ -5,6 +5,8 @@
 # ---- 1. Build: install dependencies, generate the Prisma client, build the React app ----
 FROM node:22-slim AS build
 WORKDIR /app
+# Prisma needs OpenSSL to pick its engine; the slim image doesn't include it.
+RUN apt-get update -y && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
 
 # Dependency manifests first, so `npm ci` is cached until they change.
 COPY package.json package-lock.json ./
@@ -19,6 +21,7 @@ RUN npm run build -w client
 # ---- 2. Run ----
 FROM node:22-slim
 WORKDIR /app
+RUN apt-get update -y && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production \
     PORT=3000 \
     STATIC_DIR=/app/client/dist

@@ -32,7 +32,10 @@ export default function StationPage() {
     try {
       setStation((await api('POST', `/stations/${slug}/advance`, { version: station.version })).station);
     } catch (err) {
-      if (err.status !== 409) throw err;
+      if (err.status !== 409) {
+        setNotice(err.message); // network or server error: show it instead of failing silently
+        return;
+      }
       setNotice('Kažkas ką tik pakeitė šią stotelę. Parodyta nauja būsena, spausk dar kartą, jei reikia.');
       await load();
     } finally {
@@ -48,9 +51,10 @@ export default function StationPage() {
     try {
       setStation((await api('POST', `/stations/${slug}/undo`, { eventId, version: station.version })).station);
     } catch (err) {
-      if (err.status !== 409 && err.status !== 403) throw err;
+      // 409/403: the server's message says why (too late, not the last action, someone else's);
+      // reload so the page shows the real state. Anything else (network, 500): just show it.
       setNotice(err.message);
-      await load();
+      if (err.status === 409 || err.status === 403) await load();
     } finally {
       setBusy(false);
     }

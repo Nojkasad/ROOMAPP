@@ -115,7 +115,7 @@ export async function listStations(householdId) {
     orderBy: { id: 'asc' },
     include: {
       ...STATION_INCLUDE,
-      events: { where: { undone: false }, orderBy: { createdAt: 'desc' }, take: 3, include: EVENT_INCLUDE },
+      events: { where: { undone: false }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 3, include: EVENT_INCLUDE },
     },
   });
   return stations.map((st) => ({ ...stationView(st), history: st.events.map(eventView) }));
@@ -130,7 +130,7 @@ export async function findStationBySlug(slug) {
 export async function getStationPage(station) {
   const events = await prisma.event.findMany({
     where: { stationId: station.id, undone: false },
-    orderBy: { createdAt: 'desc' },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     take: 5,
     include: EVENT_INCLUDE,
   });
@@ -203,7 +203,7 @@ export async function undoStation(actor, station, body, now = new Date()) {
 export async function listHouseholdEvents(householdId) {
   const events = await prisma.event.findMany({
     where: { station: { householdId }, undone: false },
-    orderBy: { createdAt: 'desc' },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     take: 20,
     include: EVENT_INCLUDE,
   });
