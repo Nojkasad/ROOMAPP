@@ -74,7 +74,7 @@ Atidaryti <http://localhost:5173>. Serveris (API) veikia <http://localhost:3000>
 npm test
 ```
 
-Testai naudoja atskirą duomenų bazę `roomapp_test` (`server/.env.test`), kuri sukuriama automatiškai – demonstraciniai duomenys nepaliečiami. Tie patys testai paleidžiami „GitHub Actions“ kiekvienam pull request.
+Testai naudoja atskirą duomenų bazę `roomapp_test` (`server/.env.test`), kuri sukuriama automatiškai – demonstraciniai duomenys nepaliečiami. Tie patys testai (serverio ir sąsajos) paleidžiami „GitHub Actions“ kiekvienam pull request ir kiekvienam `push` į `dev` ir `main`.
 
 | Testų failas | Ką tikrina |
 |---|---|
@@ -147,7 +147,8 @@ Paleisti konteineriuose (`docker compose up --build`) ir atidaryti <http://local
 3. **Rolės.** `ieva` (narė) → „Demo namai“ → nustatymai tik skaitymui; tiesioginė API užklausa `PATCH /api/households/1/settings` → 403.
 4. **Izoliacija.** `jonas` → <http://localhost:8080/s/demo-skalbykle> → „Stotelė nerasta“.
 5. **QR skaitytuvas (telefonu, per HTTPS – debesies adresu).** Prisijungti → „📷 Skenuoti QR kodą“ (pradiniame puslapyje) → leisti naudoti kamerą → nukreipti į stotelės QR kodą (pvz., kitame ekrane atidarytą stotelės kortelę) → atsidaro stotelės puslapis. Kito QR kodo atveju – „Tai ne ROOMAPP stotelės kodas“. Per `http://` (be HTTPS) – „Nufotografuoti kodą“.
-6. **Kokybės atributas ir II etapo veikimas.** `npm test` (reikia Node.js ir kūrimo DB: `npm install`, tada `npm run setup` – žr. „Paleidimas“; jei `roomapp-db` jau sukurtas, žr. pastabą skyriuje „II ir III etapo pristatymas atskirai“) → 26 serverio ir 4 sąsajos testai praeina, `concurrency.test.js` išspausdina 20 bandymų lentelę.
+6. **Namų ūkio palikimas.** Sukurti bandomąjį namų ūkį (`tomas`), prisijungti prie jo kitu naudotoju su pakvietimo kodu → „Palikti namų ūkį“ (puslapio apačioje) → patvirtinimas pasako, kas nutiks → grąžinama į namų ūkių sąrašą. Išėjus savininkui – savininku tampa anksčiausiai prisijungęs narys; išėjus paskutiniam – namų ūkis ištrinamas. Demo namų ūkių geriau nepalikti (jie atkuriami tik `npm run db:seed` arba paleidus iš naujo su `SEED_DEMO=true`).
+7. **Kokybės atributas ir II etapo veikimas.** `npm test` (reikia Node.js ir kūrimo DB: `npm install`, tada `npm run setup` – žr. „Paleidimas“; jei `roomapp-db` jau sukurtas, žr. pastabą skyriuje „II ir III etapo pristatymas atskirai“) → 26 serverio ir 4 sąsajos testai praeina, `concurrency.test.js` išspausdina 20 bandymų lentelę.
 
 ## II ir III etapo pristatymas atskirai
 
