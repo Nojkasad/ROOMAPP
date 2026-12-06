@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { api } from '../api.js';
+import { useAuth } from '../auth.jsx';
 import { Card, Button, Input, ErrorText, EventList, CopyButton } from '../components/ui.jsx';
 import { EmojiPicker } from '../components/EmojiPicker.jsx';
 
@@ -83,7 +84,49 @@ export default function HouseholdPage() {
         <h2 className="mb-2 text-lg font-semibold">Istorija</h2>
         <EventList events={events} />
       </Card>
+
+      <LeaveButton household={household} />
     </>
+  );
+}
+
+// Leave the household. The confirm text says what will happen, using the same rules as the server
+// (services/households.js leaveHousehold): the owner hands over to the earliest member,
+// and the last person leaving deletes the household for good.
+function LeaveButton({ household }) {
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const others = household.members.filter((m) => m.id !== user.id); // ordered by joining time
+  let warning = `Palikti „${household.name}“? Nebematysi jo stotelių ir istorijos.`;
+  if (others.length === 0) {
+    warning = `Esi paskutinis narys. Palikus „${household.name}“ bus visam laikui ištrintas kartu su stotelėmis, QR kodais ir istorija. Tęsti?`;
+  } else if (household.role === 'OWNER') {
+    warning = `Palikti „${household.name}“? Savininku taps ${others[0].displayName}.`;
+  }
+
+  async function leave() {
+    if (!window.confirm(warning)) return;
+    setBusy(true);
+    setError('');
+    try {
+      await api('POST', `/households/${household.id}/leave`);
+      navigate('/');
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-2">
+      <Button variant="secondary" onClick={leave} disabled={busy} className="w-full text-red-700 dark:text-red-400">
+        Palikti namų ūkį
+      </Button>
+      <ErrorText error={error} />
+    </div>
   );
 }
 
