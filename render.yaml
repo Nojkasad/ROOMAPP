@@ -1,0 +1,30 @@
+# Cloud deployment on Render (render.com) as a Blueprint: Dashboard -> New -> Blueprint ->
+# pick this GitHub repository. Render creates the database and the web service below,
+# builds the same Dockerfile as compose.yaml, and redeploys on every push to the chosen branch.
+# The app is served over HTTPS at https://<service>.onrender.com.
+
+databases:
+  - name: roomapp-db
+    plan: free # free Postgres expires after 30 days; enough for the presentation
+    databaseName: roomapp
+    user: roomapp
+    postgresMajorVersion: "16"
+
+services:
+  - type: web
+    name: roomapp
+    runtime: docker
+    plan: free # sleeps after 15 min without traffic; the first request then takes ~1 min
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      # Same variables as compose.yaml; PORT is set by Render itself and the server reads it.
+      - key: DATABASE_URL
+        fromDatabase:
+          name: roomapp-db
+          property: connectionString
+      - key: COOKIE_SECURE
+        value: "true" # HTTPS in the cloud
+      - key: SEED_DEMO
+        value: "true"
+      # APP_URL is not needed: QR codes use RENDER_EXTERNAL_URL, which Render sets automatically.

@@ -1,3 +1,4 @@
+import path from 'node:path';
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import { authenticate } from './middleware/auth.js';
@@ -25,6 +26,15 @@ export function createApp() {
   app.use('/api/households', householdsRouter);
   app.use('/api/invites', invitesRouter);
   app.use('/api/stations', stationsRouter);
+
+  // In the containers the server also serves the built React app (STATIC_DIR = client/dist),
+  // so the whole system is one process on one port. In development Vite serves it instead.
+  // Paths outside /api fall back to index.html, so /s/<slug> opened from a QR code works.
+  if (process.env.STATIC_DIR) {
+    const staticDir = path.resolve(process.env.STATIC_DIR);
+    app.use(express.static(staticDir));
+    app.get(/^\/(?!api(\/|$)).*/, (req, res) => res.sendFile(path.join(staticDir, 'index.html')));
+  }
 
   // Any /api route that didn't match above.
   app.use((req, res) => {

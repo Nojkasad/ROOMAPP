@@ -3,7 +3,7 @@ import { prisma } from '../db.js';
 import { HttpError } from '../lib/httpError.js';
 import { stationUrl } from '../lib/qr.js';
 import { publicUser } from './auth.js';
-import { validateCycle, planAdvance, CONFLICT_MESSAGE } from '../domain/stationEngine.js';
+import { validateCycle, planAdvance, planUndo, CONFLICT_MESSAGE } from '../domain/stationEngine.js';
 
 const isUniqueViolation = (err) => err?.code === 'P2002';
 
@@ -15,6 +15,7 @@ const generateSlug = () => crypto.randomBytes(8).toString('base64url');
 const STATION_INCLUDE = {
   currentState: { include: { nextState: true } },
   states: { orderBy: { order: 'asc' } },
+  household: { select: { undoWindowSeconds: true } }, // the household's own undo setting
 };
 
 function stationView(station) {
@@ -26,6 +27,7 @@ function stationView(station) {
     url: stationUrl(station.publicSlug),
     householdId: station.householdId,
     version: station.version, // the client sends this back when advancing (optimistic lock)
+    undoWindowSeconds: station.household.undoWindowSeconds,
     currentState: { id: station.currentState.id, name: station.currentState.name },
     nextState: { id: station.currentState.nextState.id, name: station.currentState.nextState.name },
     states: station.states.map((s) => ({ id: s.id, name: s.name, order: s.order })),
@@ -113,7 +115,7 @@ export async function listStations(householdId) {
     orderBy: { id: 'asc' },
     include: {
       ...STATION_INCLUDE,
-      events: { where: { undone: false }, orderBy: { createdAt: 'desc' }, take: 3, include: EVENT_INCLUDE },
+      events: { where: { undone: false }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 3, include: EVENT_INCLUDE },
     },
   });
   return stations.map((st) => ({ ...stationView(st), history: st.events.map(eventView) }));
@@ -128,7 +130,7 @@ export async function findStationBySlug(slug) {
 export async function getStationPage(station) {
   const events = await prisma.event.findMany({
     where: { stationId: station.id, undone: false },
-    orderBy: { createdAt: 'desc' },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     take: 5,
     include: EVENT_INCLUDE,
   });
@@ -158,11 +160,50 @@ export async function advanceStation(userId, station, body) {
   return getStationPage(await findStationBySlug(station.publicSlug));
 }
 
+// Undo the station's last action (rule 6). The rules are in planUndo; this loads what it needs
+// and saves the result. Body: { eventId, version }.
+// The same database-level version check as advancing, so an undo and an advance (or two undos)
+// at the same moment can't both succeed. The undone event is kept, marked undone = true.
+export async function undoStation(actor, station, body, now = new Date()) {
+  const event = await prisma.event.findFirst({
+    where: { id: Number(body?.eventId) || 0, stationId: station.id },
+    include: { fromState: true },
+  });
+  if (!event) throw new HttpError(404, 'Veiksmas nerastas');
+
+  const last = await prisma.event.findFirst({
+    where: { stationId: station.id, undone: false },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    select: { id: true },
+  });
+
+  const { to, nextVersion } = planUndo({
+    station,
+    event,
+    lastEventId: last?.id ?? null,
+    actor,
+    seenVersion: body?.version,
+    now,
+    windowSeconds: station.household.undoWindowSeconds,
+  });
+
+  await prisma.$transaction(async (tx) => {
+    const updated = await tx.station.updateMany({
+      where: { id: station.id, version: station.version },
+      data: { currentStateId: to.id, version: nextVersion },
+    });
+    if (updated.count === 0) throw new HttpError(409, CONFLICT_MESSAGE);
+    await tx.event.update({ where: { id: event.id }, data: { undone: true } });
+  });
+
+  return getStationPage(await findStationBySlug(station.publicSlug));
+}
+
 // Household history: the last 20 changes across all its stations, in one query.
 export async function listHouseholdEvents(householdId) {
   const events = await prisma.event.findMany({
     where: { station: { householdId }, undone: false },
-    orderBy: { createdAt: 'desc' },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     take: 20,
     include: EVENT_INCLUDE,
   });

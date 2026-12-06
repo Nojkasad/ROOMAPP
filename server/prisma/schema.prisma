@@ -50,6 +50,10 @@ model Household {
   inviteCode String   @unique
   createdAt  DateTime @default(now())
 
+  // Client (tenant) configuration: how many seconds after an action it can still be undone.
+  // Each household sets its own (10–300 s); changing it is OWNER only.
+  undoWindowSeconds Int @default(60)
+
   memberships Membership[]
   stations    Station[]
 }

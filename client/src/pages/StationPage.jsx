@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { api } from '../api.js';
+import { useAuth } from '../auth.jsx';
 import { Card, Button, ErrorText, EventList } from '../components/ui.jsx';
 
 // What a station's QR code opens: the current state and one big button to move it on.
@@ -10,6 +11,8 @@ export default function StationPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const { user } = useAuth();
+  const now = useNow();
 
   const load = useCallback(async () => {
     try {
@@ -29,9 +32,29 @@ export default function StationPage() {
     try {
       setStation((await api('POST', `/stations/${slug}/advance`, { version: station.version })).station);
     } catch (err) {
-      if (err.status !== 409) throw err;
+      if (err.status !== 409) {
+        setNotice(err.message); // network or server error: show it instead of failing silently
+        return;
+      }
       setNotice('Kažkas ką tik pakeitė šią stotelę. Parodyta nauja būsena, spausk dar kartą, jei reikia.');
       await load();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Undo (rule 6): offered for the latest action if I did it and the household's undo window
+  // hasn't run out. The server checks the same rules again (and also lets the OWNER undo).
+  async function undo(eventId) {
+    setBusy(true);
+    setNotice('');
+    try {
+      setStation((await api('POST', `/stations/${slug}/undo`, { eventId, version: station.version })).station);
+    } catch (err) {
+      // 409/403: the server's message says why (too late, not the last action, someone else's);
+      // reload so the page shows the real state. Anything else (network, 500): just show it.
+      setNotice(err.message);
+      if (err.status === 409 || err.status === 403) await load();
     } finally {
       setBusy(false);
     }
@@ -46,6 +69,12 @@ export default function StationPage() {
     );
   }
   if (!station) return <p className="text-slate-500 dark:text-neutral-400">Kraunama…</p>;
+
+  const last = station.history[0];
+  const secondsLeft = last
+    ? Math.floor(station.undoWindowSeconds - (now - new Date(last.createdAt).getTime()) / 1000)
+    : 0;
+  const canUndo = last && last.user.id === user.id && secondsLeft >= 0;
 
   return (
     <>
@@ -63,6 +92,11 @@ export default function StationPage() {
         <Button onClick={advance} disabled={busy} className="w-full py-4 text-lg">
           Pažymėti: {station.nextState.name}
         </Button>
+        {canUndo && (
+          <Button variant="secondary" onClick={() => undo(last.id)} disabled={busy} className="w-full">
+            Atšaukti „{last.to}“ ({secondsLeft} s)
+          </Button>
+        )}
         {notice && <p className="rounded-lg bg-amber-50 dark:bg-amber-950 p-2 text-sm text-amber-800 dark:text-amber-200">{notice}</p>}
         <p className="text-xs text-slate-500 dark:text-neutral-400">Ciklas: {station.states.map((s) => s.name).join(' → ')} → …</p>
       </Card>
@@ -73,4 +107,14 @@ export default function StationPage() {
       </Card>
     </>
   );
+}
+
+// The current time, updated every second, so the undo countdown ticks.
+function useNow() {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  return now;
 }
