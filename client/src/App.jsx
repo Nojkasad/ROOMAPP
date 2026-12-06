@@ -5,6 +5,7 @@ import LoginPage from './pages/LoginPage.jsx';
 import HouseholdsPage from './pages/HouseholdsPage.jsx';
 import HouseholdPage from './pages/HouseholdPage.jsx';
 import StationPage from './pages/StationPage.jsx';
+import ScanPage from './pages/ScanPage.jsx';
 
 // Every screen of the app. Pages that need a login are wrapped in RequireAuth.
 export default function App() {
@@ -17,6 +18,8 @@ export default function App() {
         <Route path="/h/:householdId" element={<RequireAuth><HouseholdPage /></RequireAuth>} />
         {/* What a station's QR code opens */}
         <Route path="/s/:slug" element={<RequireAuth><StationPage /></RequireAuth>} />
+        {/* In-app QR scanner: reads a station code and opens /s/<slug> */}
+        <Route path="/scan" element={<RequireAuth><ScanPage /></RequireAuth>} />
         <Route path="*" element={<p>Puslapis nerastas. <Link to="/" className="text-indigo-600 dark:text-indigo-400">Į pradžią</Link></p>} />
       </Routes>
     </Layout>
