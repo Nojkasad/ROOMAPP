@@ -12,7 +12,6 @@ export function Layout({ children }) {
           <Link to="/" className="text-lg font-bold text-slate-900 dark:text-neutral-100">ROOMAPP</Link>
           {user && (
             <div className="flex items-center gap-3 text-sm">
-              <Link to="/scan" className="rounded-lg bg-indigo-600 px-3 py-1.5 font-medium text-white hover:bg-indigo-700">📷 Skenuoti</Link>
               <span className="text-slate-600 dark:text-neutral-400">{user.displayName}</span>
               <button onClick={logout} className="text-indigo-600 dark:text-indigo-400 hover:underline">Atsijungti</button>
             </div>

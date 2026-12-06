@@ -31,6 +31,14 @@ export default function HouseholdsPage() {
     <>
       <h1 className="text-2xl font-semibold">Mano namų ūkiai</h1>
 
+      {/* The main action on a phone: scan the code on an appliance. */}
+      <Link
+        to="/scan"
+        className="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-4 text-lg font-medium text-white hover:bg-indigo-700"
+      >
+        📷 Skenuoti QR kodą
+      </Link>
+
       <Card>
         {households === null && <p className="text-slate-500 dark:text-neutral-400">Kraunama…</p>}
         {households?.length === 0 && <p className="text-slate-500 dark:text-neutral-400">Dar neturi namų ūkio. Sukurk arba prisijunk su kodu.</p>}
