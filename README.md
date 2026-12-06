@@ -22,6 +22,7 @@ Abu aplankai nepriklausomi, abu etapai gali veikti vienu metu. II etapo aplanke 
 - **Rolės:** nustatymus keisti gali tik savininkas (OWNER); narys gauna 403.
 - **Kokybės atributas (patikimumas):** 50 lygiagrečių užklausų × 20 kartų – kiekvieną kartą pavyksta lygiai viena (`server/test/concurrency.test.js`).
 - **Konteineriai:** visa sistema paleidžiama `docker compose up --build`; konfigūracija – aplinkos kintamieji (`.env`).
+- **Namų ūkio palikimas:** mygtukas „Palikti namų ūkį“. Savininkui išėjus, savininku tampa anksčiausiai prisijungęs narys; paskutiniam išėjus, namų ūkis ištrinamas kartu su stotelėmis ir istorija (`leaveHousehold()` faile `server/src/services/households.js`).
 - **Debesis:** `render.yaml` – diegimas į Render su HTTPS.
 
 ## Kas veikia
@@ -81,6 +82,7 @@ Testai naudoja atskirą duomenų bazę `roomapp_test` (`server/.env.test`), kuri
 | `server/test/stationEngine.test.js` (III etapas) | Atšaukimas: per laiką pavyksta; riba (60 s – leidžiama, 61 s – ne); I etapo scenarijus „12:01:05 per vėlu“; kitas narys – 403, savininkas – leidžiama; tik paskutinis veiksmas |
 | `server/test/saas.test.js` (III etapas) | Rolės (MEMBER – 403, OWNER – 200), kliento konfigūracija (tas pats atšaukimas po 90 s: A su 120 s – pavyksta, B su 60 s – 409), izoliacija nustatymams ir atšaukimui |
 | `server/test/concurrency.test.js` (III etapas) | Kokybės atributas: 5 naudotojai, 50 lygiagrečių paspaudimų, 20 kartų – kiekvieną kartą 1 sėkmė, 49 konfliktai, versija ir įvykiai +1 |
+| `server/test/leaveHousehold.test.js` (III etapas) | Namų ūkio palikimas: narys netenka prieigos (404), jo istorija lieka; savininko teisės pereina anksčiausiai prisijungusiam; paskutiniam išėjus namų ūkis ištrinamas; ne narys – 404; du paskutiniai išeina vienu metu – namų ūkis ištrinamas, ne paliekamas be narių |
 
 ## Paleidimas konteineriuose (III etapas)
 
@@ -142,7 +144,7 @@ Paleisti konteineriuose (`docker compose up --build`) ir atidaryti <http://local
 2. **Kliento konfigūracija.** `tomas` → „Demo namai“ → „Nustatymai“ → 120 → „Išsaugoti“. Prisijungus `jonas`, „Bendrabutis 204“ lieka 60 s. Įrodymas testu – `saas.test.js`.
 3. **Rolės.** `ieva` (narė) → „Demo namai“ → nustatymai tik skaitymui; tiesioginė API užklausa `PATCH /api/households/1/settings` → 403.
 4. **Izoliacija.** `jonas` → <http://localhost:8080/s/demo-skalbykle> → „Stotelė nerasta“.
-5. **Kokybės atributas ir II etapo veikimas.** `npm test` (reikia Node.js ir kūrimo DB: `npm install`, tada `npm run setup` – žr. „Paleidimas“; jei `roomapp-db` jau sukurtas, žr. pastabą skyriuje „II ir III etapo pristatymas atskirai“) → 21 testas praeina, `concurrency.test.js` išspausdina 20 bandymų lentelę.
+5. **Kokybės atributas ir II etapo veikimas.** `npm test` (reikia Node.js ir kūrimo DB: `npm install`, tada `npm run setup` – žr. „Paleidimas“; jei `roomapp-db` jau sukurtas, žr. pastabą skyriuje „II ir III etapo pristatymas atskirai“) → 26 testai praeina, `concurrency.test.js` išspausdina 20 bandymų lentelę.
 
 ## II ir III etapo pristatymas atskirai
 
