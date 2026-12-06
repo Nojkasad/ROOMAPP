@@ -11,11 +11,17 @@ export class ApiError extends Error {
 }
 
 export async function api(method, path, body) {
-  const res = await fetch('/api' + path, {
-    method,
-    headers: body === undefined ? {} : { 'content-type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  let res;
+  try {
+    res = await fetch('/api' + path, {
+      method,
+      headers: body === undefined ? {} : { 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    // No answer at all (offline, server down): status 0 and a readable message instead of "Failed to fetch".
+    throw new ApiError(0, 'Nepavyko susisiekti su serveriu. Patikrink ryšį ir bandyk dar kartą.');
+  }
   const data = res.status === 204 ? null : await res.json().catch(() => null);
   if (!res.ok) throw new ApiError(res.status, data?.error || `Klaida (${res.status})`, data?.field);
   return data;

@@ -1,4 +1,6 @@
-# Local development database. Start with:  docker compose up -d
+# Development database only (stage 2 workflow: npm run setup / npm run dev).
+# Start with:  docker compose -f docker-compose.dev.yml up -d
+# The whole system in containers (stage 3) is compose.yaml.
 services:
   db:
     image: postgres:16
