@@ -226,4 +226,4 @@ git push origin v0.3-etapas3
 | Žyma | Etapas |
 |---|---|
 | `v0.2-etapas2` | II etapas – veikiantis prototipas |
-| `v0.3-etapas3` | III etapas – atšaukimas, nustatymai, rolės, konteineriai |
+| `v0.3-etapas3` | III etapas – atšaukimas, nustatymai, rolės, konteineriai, namų ūkio palikimas, QR skaitytuvas, diegimas debesyje |
