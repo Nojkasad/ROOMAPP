@@ -111,6 +111,46 @@ export async function updateSettings(householdId, body) {
   return { undoWindowSeconds: household.undoWindowSeconds };
 }
 
+// Leave a household (any member; membership checked in the route).
+//   - A MEMBER simply leaves.
+//   - The OWNER leaves and ownership passes to the member who joined earliest.
+//   - The last person leaving deletes the household with its stations and history (the UI warns first).
+// The person's past actions stay in the history under their name: events point to the user,
+// not to the membership.
+// The household row is locked first, so two people leaving at the same moment are handled one
+// after the other: otherwise each could see the other still there and leave the household with
+// no members, or hand ownership to someone who is leaving too.
+export async function leaveHousehold(userId, householdId) {
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Household" WHERE id = ${householdId} FOR UPDATE`;
+
+    const me = await tx.membership.findUnique({ where: { userId_householdId: { userId, householdId } } });
+    if (!me) throw new HttpError(404, 'Namų ūkis nerastas'); // already left in a parallel request
+
+    const others = await tx.membership.findMany({
+      where: { householdId, userId: { not: userId } },
+      orderBy: [{ joinedAt: 'asc' }, { userId: 'asc' }],
+    });
+
+    if (others.length === 0) {
+      await tx.household.delete({ where: { id: householdId } }); // cascades: memberships, stations, events
+      return { householdDeleted: true, newOwnerId: null };
+    }
+
+    await tx.membership.delete({ where: { userId_householdId: { userId, householdId } } });
+
+    let newOwnerId = null;
+    if (me.role === 'OWNER' && !others.some((m) => m.role === 'OWNER')) {
+      newOwnerId = others[0].userId;
+      await tx.membership.update({
+        where: { userId_householdId: { userId: newOwnerId, householdId } },
+        data: { role: 'OWNER' },
+      });
+    }
+    return { householdDeleted: false, newOwnerId };
+  });
+}
+
 // Owner only (checked in the route): replace the code, so old codes and QR photos stop working.
 export async function regenerateInviteCode(householdId) {
   const household = await withUniqueInviteCode((inviteCode) =>

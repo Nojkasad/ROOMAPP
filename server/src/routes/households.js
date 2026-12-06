@@ -8,6 +8,7 @@ import {
   getHouseholdDetails,
   regenerateInviteCode,
   updateSettings,
+  leaveHousehold,
 } from '../services/households.js';
 import { createStation, listStations, listHouseholdEvents } from '../services/stations.js';
 
@@ -46,6 +47,12 @@ householdsRouter.post('/:householdId/invite-code', requireMembership, requireRol
 // a MEMBER gets 403 and nothing changes. Members read the values from GET /:householdId.
 householdsRouter.patch('/:householdId/settings', requireMembership, requireRole('OWNER'), async (req, res) => {
   res.json({ settings: await updateSettings(req.membership.householdId, req.body) });
+});
+
+// Leave the household. Any member may. Answer: { householdDeleted, newOwnerId }
+// (the rules for the OWNER and the last member are in services/households.js leaveHousehold).
+householdsRouter.post('/:householdId/leave', requireMembership, async (req, res) => {
+  res.json(await leaveHousehold(req.user.id, req.membership.householdId));
 });
 
 // Stations of a household. Body for POST: { name, states: ["Nešvarūs", "Plauna", "Švarūs"], icon? }
