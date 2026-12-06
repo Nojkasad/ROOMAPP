@@ -5,6 +5,7 @@ Kursinio darbo projektas.
 - I etapas – projektavimo dokumentas: [1-etapo-projektavimo-dokumentas.md](1-etapo-projektavimo-dokumentas.md)
 - II etapas – veikiantis prototipas: žyma `v0.2-etapas2` (žr. „II ir III etapo pristatymas atskirai“)
 - **III etapas – architektūros dokumentas: [docs/3-etapo-architekturos-dokumentas.md](docs/3-etapo-architekturos-dokumentas.md)**
+- III etapas debesyje (veikianti kopija): <https://roomapp-h1tm.onrender.com> – pirmas atidarymas gali užtrukti ~1 min.
 
 ## Kodo gavimas
 
