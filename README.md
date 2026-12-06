@@ -6,6 +6,15 @@ Kursinio darbo projektas.
 - II etapas – veikiantis prototipas: žyma `v0.2-etapas2` (žr. „II ir III etapo pristatymas atskirai“)
 - **III etapas – architektūros dokumentas: [docs/3-etapo-architekturos-dokumentas.md](docs/3-etapo-architekturos-dokumentas.md)**
 
+## Kodo gavimas
+
+| Etapas | Kur kode | Atsisiuntimas | Paleidžiama |
+|---|---|---|---|
+| III etapas (dabartinė versija) | šaka `main`, žyma `v0.3-etapas3` | `git clone https://github.com/Nojkasad/ROOMAPP.git roomapp-etapas3` | konteineriuose – <http://localhost:8080> („Paleidimas konteineriuose“) |
+| II etapas | žyma `v0.2-etapas2` | `git clone -b v0.2-etapas2 https://github.com/Nojkasad/ROOMAPP.git roomapp-etapas2` | Node.js + DB konteineris – <http://localhost:5173> („Paleidimas“) |
+
+Abu aplankai nepriklausomi, abu etapai gali veikti vienu metu. II etapo aplanke „Git“ praneša „detached HEAD“ – tai normalu: kodas užfiksuotas žyma ir skirtas tik peržiūrai.
+
 ## III etapo papildymai
 
 - **Veiksmo atšaukimas:** per namų ūkio nustatytą laiką galima atšaukti paskutinį stotelės veiksmą (savo arba – savininkui – bet kurio nario). Taisyklės – `planUndo()` faile `server/src/domain/stationEngine.js`.
@@ -133,35 +142,45 @@ Paleisti konteineriuose (`docker compose up --build`) ir atidaryti <http://local
 2. **Kliento konfigūracija.** `tomas` → „Demo namai“ → „Nustatymai“ → 120 → „Išsaugoti“. Prisijungus `jonas`, „Bendrabutis 204“ lieka 60 s. Įrodymas testu – `saas.test.js`.
 3. **Rolės.** `ieva` (narė) → „Demo namai“ → nustatymai tik skaitymui; tiesioginė API užklausa `PATCH /api/households/1/settings` → 403.
 4. **Izoliacija.** `jonas` → <http://localhost:8080/s/demo-skalbykle> → „Stotelė nerasta“.
-5. **Kokybės atributas ir II etapo veikimas.** `npm test` (reikia Node.js ir kūrimo DB: `npm run setup`) → 21 testas praeina, `concurrency.test.js` išspausdina 20 bandymų lentelę.
+5. **Kokybės atributas ir II etapo veikimas.** `npm test` (reikia Node.js ir kūrimo DB: `npm install`, tada `npm run setup` – žr. „Paleidimas“; jei `roomapp-db` jau sukurtas, žr. pastabą skyriuje „II ir III etapo pristatymas atskirai“) → 21 testas praeina, `concurrency.test.js` išspausdina 20 bandymų lentelę.
 
 ## II ir III etapo pristatymas atskirai
 
-II etapo kodas užfiksuotas žyma `v0.2-etapas2`. Atskirame aplanke (nekeičiant šio):
+Kiekvienas etapas – savo aplanke (žr. „Kodo gavimas“). Naujame kompiuteryje:
+
+**III etapas** (reikia tik „Docker Desktop“):
 
 ```bash
-git worktree add ../ROOMAPP-etapas2 v0.2-etapas2
+git clone https://github.com/Nojkasad/ROOMAPP.git roomapp-etapas3
+cd roomapp-etapas3
+cp .env.example .env
+docker compose up --build
 ```
 
-Tame aplanke II etapas paleidžiamas su kūrimo DB (prievadas 5433):
+→ <http://localhost:8080>
+
+**II etapas** (kitame terminale; reikia Node.js ir „Docker Desktop“):
 
 ```bash
-cd ../ROOMAPP-etapas2
+git clone -b v0.2-etapas2 https://github.com/Nojkasad/ROOMAPP.git roomapp-etapas2
+cd roomapp-etapas2
 npm install
+npm run setup
+npm run dev
 ```
 
-Jei kūrimo DB konteineris `roomapp-db` jau veikia (paleistas iš šio aplanko), `npm run setup` jo sukurti iš naujo nebegali (tas pats konteinerio vardas) – tada vietoje jo:
+→ <http://localhost:5173>. Testai šiame aplanke: `npm test` (8 II etapo testai).
+
+Abu etapai gali veikti kartu: III etapo konteineriai turi atskirą DB, o II etapas naudoja kūrimo DB konteinerį `roomapp-db` (prievadas 5433).
+
+**Pastaba apie `roomapp-db`.** Kūrimo DB konteinerį `roomapp-db` kuria `npm run setup` bet kuriame aplanke (II etapo arba III etapo testams). Jis gali būti tik vienas, todėl antrame aplanke `setup` baigiasi klaida „container name "/roomapp-db" is already in use“. Tai nekenkia – DB jau veikia; tame aplanke vietoje `setup` užtenka:
 
 ```bash
 cp server/.env.example server/.env
 npm run db:seed
 ```
 
-```bash
-npm run dev
-```
-
-II etapas – <http://localhost:5173>, III etapas konteineriuose – <http://localhost:8080>. Abu gali veikti kartu: III etapo konteineriai turi atskirą DB.
+**Tame pačiame kompiuteryje, jau turint šią repozitoriją,** II etapą galima išskleisti ir be naujo atsisiuntimo: `git worktree add ../ROOMAPP-etapas2 v0.2-etapas2`.
 
 ## Darbo eiga (šakos)
 
@@ -188,11 +207,16 @@ git push -u origin feature/state-engine
 
 Tada „GitHub“ sukuriamas pull request į `dev`. Automatiniai testai (`.github/workflows/ci.yml`) paleidžiami kiekvienam pull request; sujungiama tik jiems praėjus.
 
-**Išleidimas:** kai `dev` stabili (pvz., prieš atsiskaitymą), sukuriamas pull request `dev → main`, o sujungus pažymima versija:
+**Išleidimas:** kai `dev` stabili (pvz., prieš atsiskaitymą), sukuriamas pull request `dev → main`, o sujungus pažymima versija (kiekvienam etapui – sava žyma):
 
 ```bash
 git checkout main
 git pull
-git tag v0.2-etapas2
-git push origin v0.2-etapas2
+git tag -a v0.3-etapas3 -m "III etapas"
+git push origin v0.3-etapas3
 ```
+
+| Žyma | Etapas |
+|---|---|
+| `v0.2-etapas2` | II etapas – veikiantis prototipas |
+| `v0.3-etapas3` | III etapas – atšaukimas, nustatymai, rolės, konteineriai |
