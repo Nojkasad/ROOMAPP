@@ -62,7 +62,14 @@ export default function HouseholdPage() {
 
       <SettingsCard household={household} onSaved={load} />
 
-      <h2 className="text-lg font-semibold">Stotelės</h2>
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-lg font-semibold">Stotelės</h2>
+        {stations.length > 0 && (
+          <Link to={`/h/${householdId}/qr`} className="text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:underline">
+            🖨 Visų QR kodai
+          </Link>
+        )}
+      </div>
       {stations.length === 0 && <p className="text-slate-500 dark:text-neutral-400">Dar nėra stotelių. Sukurk pirmą žemiau.</p>}
       {stations.map((s) => <StationCard key={s.id} station={s} isOwner={household.role === 'OWNER'} onChanged={load} />)}
 
@@ -187,6 +194,7 @@ function SettingsCard({ household, onSaved }) {
 function StationCard({ station, isOwner, onChanged }) {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
+  const printLink = `/h/${station.householdId}/qr/${station.slug}`;
 
   if (editing) {
     return (
@@ -229,12 +237,16 @@ function StationCard({ station, isOwner, onChanged }) {
               <h4 className="text-sm font-medium text-slate-600 dark:text-neutral-400">Paskutiniai pakeitimai</h4>
               <EventList events={station.history} showStation={false} />
             </div>
-            <img src={`/api/stations/${station.slug}/qr`} alt={`QR: ${station.name}`} className="h-24 w-24 shrink-0 rounded bg-white p-1" />
+            {/* The small QR opens the printable sticker */}
+            <Link to={printLink} title="Padidinti ir spausdinti" className="shrink-0">
+              <img src={`/api/stations/${station.slug}/qr`} alt={`QR: ${station.name}`} className="h-24 w-24 rounded bg-white p-1" />
+            </Link>
           </div>
-          <div className="px-4 pb-3">
-            <button type="button" onClick={() => setEditing(true)} className="text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:underline">
+          <div className="flex flex-wrap gap-x-4 gap-y-1 px-4 pb-3 text-sm font-medium">
+            <button type="button" onClick={() => setEditing(true)} className="text-indigo-600 dark:text-indigo-400 hover:underline">
               ✎ Redaguoti stotelę
             </button>
+            <Link to={printLink} className="text-indigo-600 dark:text-indigo-400 hover:underline">🖨 Spausdinti QR</Link>
           </div>
         </div>
       )}

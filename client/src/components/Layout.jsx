@@ -1,13 +1,14 @@
 import { Link } from 'react-router';
 import { useAuth } from '../auth.jsx';
 
-// Top bar + page width, shared by every page.
+// Top bar + page width, shared by every page. When printing (QR stickers) only the page content
+// is printed, on white.
 export function Layout({ children }) {
   const { user, logout } = useAuth();
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-neutral-950 dark:text-neutral-100">
-      <header className="border-b border-slate-200 dark:border-neutral-800 bg-white dark:bg-neutral-900">
+    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-neutral-950 dark:text-neutral-100 print:bg-white">
+      <header className="border-b border-slate-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 print:hidden">
         <div className="mx-auto flex max-w-2xl items-center justify-between px-4 py-3">
           <Link to="/" className="text-lg font-bold text-slate-900 dark:text-neutral-100">ROOMAPP</Link>
           {user && (

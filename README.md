@@ -30,6 +30,7 @@ Abu aplankai nepriklausomi, abu etapai gali veikti vienu metu. II etapo aplanke 
 ## Patobulinimai po kursinio darbo
 
 - **Stotelės redagavimas ir trynimas:** atidarytoje stotelės kortelėje – „✎ Redaguoti stotelę“. Bet kuris narys gali pakeisti pavadinimą, ikoną ir būsenas (pervadinti, pridėti, pašalinti); dabartinės būsenos pašalinti negalima, o pašalintos būsenos archyvuojamos, todėl istorija lieka. Redaguojama su tuo pačiu versijos užraktu kaip perjungimas (`planCycleEdit()` faile `server/src/domain/stationEngine.js`). Ištrinti stotelę (kartu su istorija) gali tik savininkas.
+- **QR lipdukai spausdinimui:** paspaudus QR kodą stotelės kortelėje arba „🖨 Spausdinti QR“ atsidaro didelis lipdukas su instrukcija; „🖨 Visų QR kodai“ – visos namų ūkio stotelės viename lape (po du eilutėje). Spausdinant lieka tik lipdukai (`client/src/pages/QrPrintPage.jsx`).
 
 ## Kas veikia
 
