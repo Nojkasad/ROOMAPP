@@ -44,7 +44,7 @@ before(async () => {
 });
 after(() => prisma.$disconnect());
 
-test('edit: a member renames, adds and removes states; the new cycle works and history keeps the old name', async () => {
+test('edit: the owner renames, adds and removes states; the new cycle works and history keeps the old name', async () => {
   const st = await newStation(a);
   // Two presses so the history has Įkrauta -> Skalbia -> Iškrauta; the station is now at Iškrauta.
   let { body } = await a.member.post(`/api/stations/${st.slug}/advance`).send({ version: st.version }).expect(200);
@@ -52,7 +52,7 @@ test('edit: a member renames, adds and removes states; the new cycle works and h
   const before = body.station;
 
   // New cycle: Iškrauta -> Įkrauta -> Džiūsta. "Skalbia" is removed, "Įkrauta" renamed.
-  const { body: edited } = await a.member
+  const { body: edited } = await a.owner
     .patch(`/api/stations/${st.slug}`)
     .send({
       version: before.version,
@@ -93,9 +93,30 @@ test('edit: a member renames, adds and removes states; the new cycle works and h
   await a.member.post(`/api/stations/${st.slug}/advance`).send({ version: before.version }).expect(409);
 });
 
+test('roles: a MEMBER can neither create nor edit a station (403), and nothing changes', async () => {
+  const st = await newStation(a);
+  const stationsBefore = await prisma.station.count({ where: { householdId: a.id } });
+
+  await a.member
+    .post(`/api/households/${a.id}/stations`)
+    .send({ name: 'Nario stotelė', states: ['Viena', 'Dvi'] })
+    .expect(403);
+  await a.member
+    .patch(`/api/stations/${st.slug}`)
+    .send({ version: st.version, name: 'Pervadinta', states: st.states.map(({ id, name }) => ({ id, name })) })
+    .expect(403);
+
+  assert.equal(await prisma.station.count({ where: { householdId: a.id } }), stationsBefore);
+  const stored = await prisma.station.findUnique({ where: { id: st.id } });
+  assert.equal(stored.name, 'Skalbimo mašina');
+  assert.equal(stored.version, st.version);
+  // Using the station stays open to every member.
+  await a.member.post(`/api/stations/${st.slug}/advance`).send({ version: st.version }).expect(200);
+});
+
 test('edit: the current state cannot be removed, and nothing changes (400)', async () => {
   const st = await newStation(a);
-  const { body } = await a.member
+  const { body } = await a.owner
     .patch(`/api/stations/${st.slug}`)
     .send({ version: st.version, name: st.name, states: [{ id: byName(st, 'Skalbia').id, name: 'Skalbia' }, { name: 'Nauja' }] })
     .expect(400);

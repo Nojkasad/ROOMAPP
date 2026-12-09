@@ -90,7 +90,7 @@ function validateStationInput(body) {
   return { ...validateStationDetails(body), stateNames: validateCycle(body?.states) };
 }
 
-// Create a station in a household (membership already checked by the route).
+// Create a station in a household (OWNER only; membership and role checked by the route).
 export async function createStation(householdId, body) {
   const { name, stateNames, icon } = validateStationInput(body);
 
@@ -208,7 +208,7 @@ export async function undoStation(actor, station, body, now = new Date()) {
   return getStationPage(await findStationBySlug(station.publicSlug));
 }
 
-// Edit a station: name, icon and its cycle (any member; membership checked by the route).
+// Edit a station: name, icon and its cycle (OWNER only; checked by the route).
 // Body: { version, name, icon, states: [{ id?, name }] }. The rules are in planCycleEdit.
 // One transaction with the same version check as advancing: an edit and a press at the same
 // moment can't both succeed, and pages still showing the old cycle get 409 and reload.

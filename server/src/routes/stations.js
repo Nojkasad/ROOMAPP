@@ -45,8 +45,8 @@ stationsRouter.post('/:slug/undo', requireStationAccess, async (req, res) => {
   res.json({ station: await undoStation(actor, req.station, req.body) });
 });
 
-// Edit name, icon and cycle (any member). Body: { version, name, icon, states: [{ id?, name }] }.
-stationsRouter.patch('/:slug', requireStationAccess, async (req, res) => {
+// Edit name, icon and cycle (OWNER only). Body: { version, name, icon, states: [{ id?, name }] }.
+stationsRouter.patch('/:slug', requireStationAccess, requireRole('OWNER'), async (req, res) => {
   res.json({ station: await updateStation(req.station, req.body) });
 });
 

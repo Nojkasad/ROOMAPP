@@ -41,6 +41,7 @@ export default function HouseholdPage() {
     );
   }
   if (!household) return <p className="text-slate-500 dark:text-neutral-400">Kraunama…</p>;
+  const isOwner = household.role === 'OWNER';
 
   return (
     <>
@@ -70,12 +71,17 @@ export default function HouseholdPage() {
           </Link>
         )}
       </div>
-      {stations.length === 0 && <p className="text-slate-500 dark:text-neutral-400">Dar nėra stotelių. Sukurk pirmą žemiau.</p>}
-      {stations.map((s) => <StationCard key={s.id} station={s} isOwner={household.role === 'OWNER'} onChanged={load} />)}
+      {stations.length === 0 && (
+        <p className="text-slate-500 dark:text-neutral-400">
+          {isOwner ? 'Dar nėra stotelių. Sukurk pirmą žemiau.' : 'Dar nėra stotelių. Jas sukuria namų ūkio savininkas.'}
+        </p>
+      )}
+      {stations.map((s) => <StationCard key={s.id} station={s} isOwner={isOwner} onChanged={load} />)}
 
-      {/* Creating a station is rare, so the form stays hidden behind a button.
-          Exception: an empty household shows it straight away, so a new user knows what to do. */}
-      {showForm || stations.length === 0 ? (
+      {/* Only the OWNER creates stations (the server answers 403 to a member).
+          Creating is rare, so the form stays hidden behind a button. Exception: an empty
+          household shows it straight away, so a new owner knows what to do. */}
+      {!isOwner ? null : showForm || stations.length === 0 ? (
         <NewStationForm
           householdId={householdId}
           onCreated={() => { setShowForm(false); load(); }}
@@ -190,7 +196,8 @@ function SettingsCard({ household, onSaved }) {
 
 // A station card is information only: name and current state, press it to see the latest changes
 // and the QR code. Changing the state happens on the station page the QR opens (/s/<slug>).
-// From the open card any member can edit the station; the owner can also delete it.
+// From the open card the owner can edit or delete the station (the server allows only the OWNER);
+// every member can print its QR code.
 function StationCard({ station, isOwner, onChanged }) {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -200,7 +207,6 @@ function StationCard({ station, isOwner, onChanged }) {
     return (
       <EditStationForm
         station={station}
-        isOwner={isOwner}
         onDone={async () => {
           setEditing(false);
           await onChanged(); // reload either way: after a conflict the card must show the real state
@@ -243,9 +249,11 @@ function StationCard({ station, isOwner, onChanged }) {
             </Link>
           </div>
           <div className="flex flex-wrap gap-x-4 gap-y-1 px-4 pb-3 text-sm font-medium">
-            <button type="button" onClick={() => setEditing(true)} className="text-indigo-600 dark:text-indigo-400 hover:underline">
-              ✎ Redaguoti stotelę
-            </button>
+            {isOwner && (
+              <button type="button" onClick={() => setEditing(true)} className="text-indigo-600 dark:text-indigo-400 hover:underline">
+                ✎ Redaguoti stotelę
+              </button>
+            )}
             <Link to={printLink} className="text-indigo-600 dark:text-indigo-400 hover:underline">🖨 Spausdinti QR</Link>
           </div>
         </div>
@@ -278,10 +286,11 @@ function NewStationForm({ householdId, onCreated, onCancel }) {
   );
 }
 
-// Edit an existing station. The server applies the same rules (planCycleEdit): the current state
-// can't be removed, removed states are archived so the history keeps them, and an edit made from
-// an out-of-date page gets 409. Deleting is OWNER only (the server answers 403 otherwise).
-function EditStationForm({ station, isOwner, onDone }) {
+// Edit or delete an existing station. Only the owner gets here (the server allows editing and
+// deleting to the OWNER only). The server applies the same rules (planCycleEdit): the current
+// state can't be removed, removed states are archived so the history keeps them, and an edit
+// made from an out-of-date page gets 409.
+function EditStationForm({ station, onDone }) {
   const [deleteError, setDeleteError] = useState('');
 
   async function save({ name, icon, rows }) {
@@ -324,14 +333,12 @@ function EditStationForm({ station, isOwner, onDone }) {
       onSubmit={save}
       onCancel={onDone}
       footer={
-        isOwner && (
-          <div className="space-y-2 border-t border-slate-100 dark:border-neutral-800 pt-3">
-            <Button type="button" variant="secondary" onClick={remove} className="w-full text-red-700 dark:text-red-400">
-              Ištrinti stotelę
-            </Button>
-            <ErrorText error={deleteError} />
-          </div>
-        )
+        <div className="space-y-2 border-t border-slate-100 dark:border-neutral-800 pt-3">
+          <Button type="button" variant="secondary" onClick={remove} className="w-full text-red-700 dark:text-red-400">
+            Ištrinti stotelę
+          </Button>
+          <ErrorText error={deleteError} />
+        </div>
       }
     />
   );
