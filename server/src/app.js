@@ -8,7 +8,7 @@ import { invitesRouter } from './routes/invites.js';
 import { stationsRouter } from './routes/stations.js';
 
 // Builds the Express app without starting it.
-// index.js calls listen(); tests (stage 7) import createApp() directly with Supertest.
+// index.js calls listen(); the tests import createApp() directly with Supertest.
 export function createApp() {
   const app = express();
 

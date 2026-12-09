@@ -13,3 +13,6 @@ server/src/generated/
 
 # Local Claude Code settings
 .claude/
+
+# Manual database copies (README: "Duomenys ir kopija")
+/*.sql

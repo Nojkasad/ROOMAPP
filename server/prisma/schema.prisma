@@ -1,5 +1,5 @@
-// ROOMAPP database schema (milestone 2).
-// Timer, ScheduledNotification and PushSubscription come in a later milestone.
+// ROOMAPP database schema. Change it only through migrations (npm run db:migrate).
+// Planned (see the stage 1 design): Timer, ScheduledNotification and PushSubscription for reminders.
 
 generator client {
   provider     = "prisma-client"

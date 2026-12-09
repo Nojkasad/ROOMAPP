@@ -10,7 +10,7 @@ export const stationsRouter = Router();
 
 stationsRouter.use(requireAuth);
 
-// The tenant check for slug routes: find the station, then the same membership check as stage 4.
+// The tenant check for slug routes: find the station, then the same membership check as the household routes.
 // Unknown slug and "not your household" give the same 404.
 async function requireStationAccess(req, res, next) {
   const station = await findStationBySlug(req.params.slug);

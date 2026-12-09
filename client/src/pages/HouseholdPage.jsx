@@ -224,7 +224,7 @@ const MAX_STATES = 10;
 const emptyStates = () => Array(MIN_STATES).fill('');
 
 // One row per state, in cycle order; the last state loops back to the first.
-// Each row is a separate field so later milestones can add a preset timer next to the name
+// Each row is a separate field so a reminder timer can later be added next to the name
 // (the row then becomes { name, timerMinutes } instead of a plain string).
 function NewStationForm({ householdId, onCreated, onCancel }) {
   const [name, setName] = useState('');

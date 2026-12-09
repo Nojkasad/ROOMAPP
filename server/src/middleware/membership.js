@@ -2,7 +2,7 @@ import { prisma } from '../db.js';
 import { HttpError } from '../lib/httpError.js';
 
 // The tenant check, written once. Returns the user's membership in a household, or null.
-// Stage 5 uses it for stations too: look up the station's householdId, then call this.
+// Station routes use it too: look up the station's householdId, then call this.
 export async function findMembership(userId, householdId) {
   return prisma.membership.findUnique({ where: { userId_householdId: { userId, householdId } } });
 }

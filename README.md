@@ -109,6 +109,22 @@ Atidaryti <http://localhost:8080>. Paleidžiant automatiškai pritaikomos migrac
 
 Konteinerių DB atskira nuo kūrimo DB (`docker-compose.dev.yml`, prievadas 5433), todėl abu būdai vienas kitam netrukdo.
 
+**Duomenys ir kopija.** Duomenys saugomi tome `db-data`: jie išlieka perkompiliavus (`docker compose up --build`), atnaujinus kodą ir paleidus iš naujo. **Juos ištrina tik `docker compose down -v`.** „Git“ saugo tik kodą, ne duomenis. Kopiją prireikus galima pasidaryti ranka (pvz., prieš didesnį atnaujinimą); komandos veikia ir „PowerShell“, ir „bash“:
+
+```bash
+# Kopija -> roomapp.sql šiame aplanke
+docker compose exec db pg_dump -U roomapp --clean --if-exists -f /tmp/roomapp.sql roomapp
+docker compose cp db:/tmp/roomapp.sql ./roomapp.sql
+
+# Atkūrimas iš roomapp.sql (programa sustabdoma, kad niekas nerašytų tuo metu)
+docker compose stop app
+docker compose cp ./roomapp.sql db:/tmp/roomapp.sql
+docker compose exec db psql -U roomapp -d roomapp -q -f /tmp/roomapp.sql
+docker compose start app
+```
+
+Jei `.env` pakeistas DB naudotojas ar pavadinimas, komandose `roomapp` pakeisti atitinkamai. Kopijos failai (`*.sql`) į „Git“ nekeliami.
+
 **Telefonu tame pačiame Wi-Fi:** `.env` nustatyti `APP_URL=http://<kompiuterio IP>:8080` ir paleisti iš naujo – QR kodai rodys į šį adresą.
 
 ## Diegimas debesyje (Render)
