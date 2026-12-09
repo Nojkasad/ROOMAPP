@@ -1,9 +1,16 @@
 import { Router } from 'express';
 import { requireAuth } from '../middleware/auth.js';
-import { findMembership } from '../middleware/membership.js';
+import { findMembership, requireRole } from '../middleware/membership.js';
 import { HttpError } from '../lib/httpError.js';
 import { stationUrl, toQrSvg } from '../lib/qr.js';
-import { findStationBySlug, getStationPage, advanceStation, undoStation } from '../services/stations.js';
+import {
+  findStationBySlug,
+  getStationPage,
+  advanceStation,
+  undoStation,
+  updateStation,
+  deleteStation,
+} from '../services/stations.js';
 
 // Mounted at /api/stations in app.js. These routes use the QR slug instead of a household ID.
 export const stationsRouter = Router();
@@ -36,6 +43,17 @@ stationsRouter.post('/:slug/advance', requireStationAccess, async (req, res) => 
 stationsRouter.post('/:slug/undo', requireStationAccess, async (req, res) => {
   const actor = { userId: req.user.id, role: req.membership.role };
   res.json({ station: await undoStation(actor, req.station, req.body) });
+});
+
+// Edit name, icon and cycle (any member). Body: { version, name, icon, states: [{ id?, name }] }.
+stationsRouter.patch('/:slug', requireStationAccess, async (req, res) => {
+  res.json({ station: await updateStation(req.station, req.body) });
+});
+
+// Delete the station with its history (OWNER only).
+stationsRouter.delete('/:slug', requireStationAccess, requireRole('OWNER'), async (req, res) => {
+  await deleteStation(req.station);
+  res.status(204).end();
 });
 
 // The QR image for printing. <img src="/api/stations/<slug>/qr"> works because the cookie is sent along.

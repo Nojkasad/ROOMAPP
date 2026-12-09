@@ -93,12 +93,16 @@ model Station {
 
 // One step of a station's cycle. nextStateId points to the following step;
 // the last step points back to the first, which closes the loop.
+// A state removed when editing the station is archived, not deleted: past events still point
+// to it, so the history keeps its name. An archived state is outside the cycle
+// (nextStateId = null) and has order = -id, so it never collides with the active orders 1..n.
 model State {
-  id          Int    @id @default(autoincrement())
+  id          Int     @id @default(autoincrement())
   stationId   Int
   name        String
   order       Int
-  nextStateId Int?   @unique // null only while the cycle is being created
+  nextStateId Int?    @unique // null only while the cycle is being created, and for archived states
+  archived    Boolean @default(false)
 
   station   Station  @relation("StationStates", fields: [stationId], references: [id], onDelete: Cascade)
   nextState State?   @relation("StateCycle", fields: [nextStateId], references: [id], onDelete: SetNull)

@@ -64,7 +64,7 @@ export default function HouseholdPage() {
 
       <h2 className="text-lg font-semibold">Stotelės</h2>
       {stations.length === 0 && <p className="text-slate-500 dark:text-neutral-400">Dar nėra stotelių. Sukurk pirmą žemiau.</p>}
-      {stations.map((s) => <StationCard key={s.id} station={s} />)}
+      {stations.map((s) => <StationCard key={s.id} station={s} isOwner={household.role === 'OWNER'} onChanged={load} />)}
 
       {/* Creating a station is rare, so the form stays hidden behind a button.
           Exception: an empty household shows it straight away, so a new user knows what to do. */}
@@ -183,8 +183,24 @@ function SettingsCard({ household, onSaved }) {
 
 // A station card is information only: name and current state, press it to see the latest changes
 // and the QR code. Changing the state happens on the station page the QR opens (/s/<slug>).
-function StationCard({ station }) {
+// From the open card any member can edit the station; the owner can also delete it.
+function StationCard({ station, isOwner, onChanged }) {
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
+
+  if (editing) {
+    return (
+      <EditStationForm
+        station={station}
+        isOwner={isOwner}
+        onDone={async () => {
+          setEditing(false);
+          await onChanged(); // reload either way: after a conflict the card must show the real state
+        }}
+      />
+    );
+  }
+
   return (
     // Not <Card>: its padding would wrap the button, and the whole card should be clickable.
     <section className="rounded-xl bg-white dark:bg-neutral-900 shadow-sm ring-1 ring-slate-200 dark:ring-neutral-800">
@@ -207,12 +223,19 @@ function StationCard({ station }) {
         <span aria-hidden="true" className={`text-slate-400 dark:text-neutral-500 transition-transform ${open ? 'rotate-180' : ''}`}>▾</span>
       </button>
       {open && (
-        <div className="flex gap-4 border-t border-slate-100 dark:border-neutral-800 p-4 pt-3">
-          <div className="min-w-0 flex-1">
-            <h4 className="text-sm font-medium text-slate-600 dark:text-neutral-400">Paskutiniai pakeitimai</h4>
-            <EventList events={station.history} showStation={false} />
+        <div className="border-t border-slate-100 dark:border-neutral-800">
+          <div className="flex gap-4 p-4 pt-3">
+            <div className="min-w-0 flex-1">
+              <h4 className="text-sm font-medium text-slate-600 dark:text-neutral-400">Paskutiniai pakeitimai</h4>
+              <EventList events={station.history} showStation={false} />
+            </div>
+            <img src={`/api/stations/${station.slug}/qr`} alt={`QR: ${station.name}`} className="h-24 w-24 shrink-0 rounded bg-white p-1" />
           </div>
-          <img src={`/api/stations/${station.slug}/qr`} alt={`QR: ${station.name}`} className="h-24 w-24 shrink-0 rounded bg-white p-1" />
+          <div className="px-4 pb-3">
+            <button type="button" onClick={() => setEditing(true)} className="text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:underline">
+              ✎ Redaguoti stotelę
+            </button>
+          </div>
         </div>
       )}
     </section>
@@ -221,49 +244,131 @@ function StationCard({ station }) {
 
 const MIN_STATES = 2;
 const MAX_STATES = 10;
-const emptyStates = () => Array(MIN_STATES).fill('');
 
-// One row per state, in cycle order; the last state loops back to the first.
-// Each row is a separate field so a reminder timer can later be added next to the name
-// (the row then becomes { name, timerMinutes } instead of a plain string).
+// A form row for one state. `key` keeps React's inputs stable when rows are removed;
+// `id` is the saved state's id (null for a new one), so the server can tell renames from new states.
+let nextRowKey = 0;
+const stateRow = (state) => ({ key: nextRowKey++, id: state?.id ?? null, name: state?.name ?? '' });
+
 function NewStationForm({ householdId, onCreated, onCancel }) {
-  const [name, setName] = useState('');
-  const [icon, setIcon] = useState('');
-  const [states, setStates] = useState(emptyStates);
-  const [error, setError] = useState('');
+  async function create({ name, icon, rows }) {
+    await api('POST', `/households/${householdId}/stations`, { name, icon, states: rows.map((r) => r.name) });
+    onCreated();
+  }
+  return (
+    <StationForm
+      title="Nauja stotelė"
+      initial={{ name: '', icon: '', rows: [stateRow(), stateRow()] }}
+      submitLabel="Sukurti stotelę"
+      onSubmit={create}
+      onCancel={onCancel}
+    />
+  );
+}
 
-  const setState = (i, value) => setStates(states.map((s, j) => (j === i ? value : s)));
-  const addState = () => {
-    setStates([...states, '']);
+// Edit an existing station. The server applies the same rules (planCycleEdit): the current state
+// can't be removed, removed states are archived so the history keeps them, and an edit made from
+// an out-of-date page gets 409. Deleting is OWNER only (the server answers 403 otherwise).
+function EditStationForm({ station, isOwner, onDone }) {
+  const [deleteError, setDeleteError] = useState('');
+
+  async function save({ name, icon, rows }) {
+    try {
+      await api('PATCH', `/stations/${station.slug}`, {
+        version: station.version,
+        name,
+        icon,
+        states: rows.map(({ id, name: stateName }) => (id ? { id, name: stateName } : { name: stateName })),
+      });
+    } catch (err) {
+      if (err.status === 409) throw new Error('Kažkas ką tik pakeitė šią stotelę. Spausk „Atšaukti“ ir redaguok iš naujo.');
+      throw err;
+    }
+    await onDone();
+  }
+
+  async function remove() {
+    const ok = window.confirm(
+      `Ištrinti „${station.name}“? Kartu bus ištrinta jos istorija, o atspausdintas QR kodas nebeveiks.`,
+    );
+    if (!ok) return;
+    setDeleteError('');
+    try {
+      await api('DELETE', `/stations/${station.slug}`);
+      await onDone();
+    } catch (err) {
+      setDeleteError(err.message);
+    }
+  }
+
+  const current = station.currentState;
+  return (
+    <StationForm
+      title={`Redaguoti: ${station.name}`}
+      initial={{ name: station.name, icon: station.icon ?? '', rows: station.states.map(stateRow) }}
+      lockedStateId={current.id}
+      lockedMessage={`„${current.name}“ yra dabartinė būsena – jos pašalinti negalima`}
+      submitLabel="Išsaugoti"
+      onSubmit={save}
+      onCancel={onDone}
+      footer={
+        isOwner && (
+          <div className="space-y-2 border-t border-slate-100 dark:border-neutral-800 pt-3">
+            <Button type="button" variant="secondary" onClick={remove} className="w-full text-red-700 dark:text-red-400">
+              Ištrinti stotelę
+            </Button>
+            <ErrorText error={deleteError} />
+          </div>
+        )
+      }
+    />
+  );
+}
+
+// Shared by creating and editing: icon, name and one row per state, in cycle order
+// (the last state loops back to the first). Each row is a separate field so a reminder timer
+// can later be added next to the name.
+// lockedStateId: a row that can't be removed (the station's current state when editing).
+function StationForm({ title, initial, lockedStateId = null, lockedMessage = '', submitLabel, onSubmit, onCancel, footer = null }) {
+  const [name, setName] = useState(initial.name);
+  const [icon, setIcon] = useState(initial.icon);
+  const [rows, setRows] = useState(initial.rows);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const setRowName = (key, value) => setRows(rows.map((r) => (r.key === key ? { ...r, name: value } : r)));
+  const addRow = () => {
+    setRows([...rows, stateRow()]);
     setError('');
   };
-  const atMinimum = states.length <= MIN_STATES;
+  const atMinimum = rows.length <= MIN_STATES;
   const minMessage = `Stotelė turi turėti bent ${MIN_STATES} būsenas`;
-  // At the minimum the ✕ stays visible but grey. Hovering shows why (title);
+  // A row that can't be removed keeps its ✕ visible but grey. Hovering shows why (title);
   // phones have no hover, so tapping it shows the same message instead.
-  function removeState(i) {
-    if (atMinimum) return setError(minMessage);
-    setStates(states.filter((_, j) => j !== i));
+  const whyNot = (r) => (atMinimum ? minMessage : r.id !== null && r.id === lockedStateId ? lockedMessage : '');
+  function removeRow(r) {
+    const reason = whyNot(r);
+    if (reason) return setError(reason);
+    setRows(rows.filter((x) => x.key !== r.key));
   }
 
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
+    setBusy(true);
     try {
-      await api('POST', `/households/${householdId}/stations`, { name, icon, states });
-      setName('');
-      setIcon('');
-      setStates(emptyStates());
-      onCreated();
+      await onSubmit({ name, icon, rows });
     } catch (err) {
       setError(err.message);
+    } finally {
+      setBusy(false);
     }
   }
 
   return (
     <Card>
       <form onSubmit={handleSubmit} className="space-y-3">
-        <h2 className="text-lg font-semibold">Nauja stotelė</h2>
+        <h2 className="text-lg font-semibold">{title}</h2>
         <div>
           <span className="mb-1 block text-sm text-slate-600 dark:text-neutral-400">Ikona ir pavadinimas</span>
           <div className="flex gap-2">
@@ -281,46 +386,50 @@ function NewStationForm({ householdId, onCreated, onCancel }) {
         </div>
         <div className="space-y-2">
           <span className="block text-sm text-slate-600 dark:text-neutral-400">Būsenos (ciklo tvarka, po paskutinės grįžtama į pirmą)</span>
-          {states.map((s, i) => (
-            <div key={i} className="flex items-center gap-2">
-              <span className="w-5 text-right text-sm text-slate-400 dark:text-neutral-500">{i + 1}.</span>
-              <input
-                className="min-w-0 flex-1 rounded-lg border border-slate-300 dark:border-neutral-600 px-3 py-2 focus:border-indigo-500 focus:outline-none"
-                placeholder={['pvz. Sausa', 'pvz. Palaistyta'][i] ?? 'Būsenos pavadinimas'}
-                aria-label={`Būsena ${i + 1}`}
-                value={s}
-                onChange={(e) => setState(i, e.target.value)}
-                maxLength={30}
-                required
-              />
-              {/* Later: preset timer input for this state goes here */}
-              <button
-                type="button"
-                onClick={() => removeState(i)}
-                // aria-disabled instead of disabled: a disabled button gets no hover/click,
-                // so the tooltip and the tap message would never show.
-                aria-disabled={atMinimum}
-                title={atMinimum ? minMessage : `Pašalinti būseną ${i + 1}`}
-                className={`rounded-lg px-2 py-1 ${
-                  atMinimum ? 'cursor-not-allowed text-slate-300 dark:text-neutral-600' : 'text-slate-400 dark:text-neutral-500 hover:bg-slate-100 dark:hover:bg-neutral-700 hover:text-red-600 dark:hover:text-red-400'
-                }`}
-                aria-label={`Pašalinti būseną ${i + 1}`}
-              >
-                ✕
-              </button>
-            </div>
-          ))}
-          {states.length < MAX_STATES && (
-            <button type="button" onClick={addState} className="text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:underline">
+          {rows.map((r, i) => {
+            const reason = whyNot(r);
+            return (
+              <div key={r.key} className="flex items-center gap-2">
+                <span className="w-5 text-right text-sm text-slate-400 dark:text-neutral-500">{i + 1}.</span>
+                <input
+                  className="min-w-0 flex-1 rounded-lg border border-slate-300 dark:border-neutral-600 px-3 py-2 focus:border-indigo-500 focus:outline-none"
+                  placeholder={['pvz. Sausa', 'pvz. Palaistyta'][i] ?? 'Būsenos pavadinimas'}
+                  aria-label={`Būsena ${i + 1}`}
+                  value={r.name}
+                  onChange={(e) => setRowName(r.key, e.target.value)}
+                  maxLength={30}
+                  required
+                />
+                {/* Later: preset timer input for this state goes here */}
+                <button
+                  type="button"
+                  onClick={() => removeRow(r)}
+                  // aria-disabled instead of disabled: a disabled button gets no hover/click,
+                  // so the tooltip and the tap message would never show.
+                  aria-disabled={Boolean(reason)}
+                  title={reason || `Pašalinti būseną ${i + 1}`}
+                  className={`rounded-lg px-2 py-1 ${
+                    reason ? 'cursor-not-allowed text-slate-300 dark:text-neutral-600' : 'text-slate-400 dark:text-neutral-500 hover:bg-slate-100 dark:hover:bg-neutral-700 hover:text-red-600 dark:hover:text-red-400'
+                  }`}
+                  aria-label={`Pašalinti būseną ${i + 1}`}
+                >
+                  ✕
+                </button>
+              </div>
+            );
+          })}
+          {rows.length < MAX_STATES && (
+            <button type="button" onClick={addRow} className="text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:underline">
               + Pridėti būseną
             </button>
           )}
         </div>
         <ErrorText error={error} />
         <div className="flex gap-2">
-          <Button type="submit">Sukurti stotelę</Button>
+          <Button type="submit" disabled={busy}>{submitLabel}</Button>
           {onCancel && <Button type="button" variant="secondary" onClick={onCancel}>Atšaukti</Button>}
         </div>
+        {footer}
       </form>
     </Card>
   );

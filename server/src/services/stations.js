@@ -3,7 +3,7 @@ import { prisma } from '../db.js';
 import { HttpError } from '../lib/httpError.js';
 import { stationUrl } from '../lib/qr.js';
 import { publicUser } from './auth.js';
-import { validateCycle, planAdvance, planUndo, CONFLICT_MESSAGE } from '../domain/stationEngine.js';
+import { validateCycle, planAdvance, planUndo, planCycleEdit, CONFLICT_MESSAGE } from '../domain/stationEngine.js';
 
 const isUniqueViolation = (err) => err?.code === 'P2002';
 
@@ -14,7 +14,7 @@ const generateSlug = () => crypto.randomBytes(8).toString('base64url');
 // What the station's current state, next state and states look like in every response.
 const STATION_INCLUDE = {
   currentState: { include: { nextState: true } },
-  states: { orderBy: { order: 'asc' } },
+  states: { where: { archived: false }, orderBy: { order: 'asc' } }, // the cycle; archived ones only in history
   household: { select: { undoWindowSeconds: true } }, // the household's own undo setting
 };
 
@@ -61,24 +61,33 @@ export async function createStationWithCycle(tx, { householdId, name, icon, publ
     states.push(await tx.state.create({ data: { stationId: station.id, name: stateName, order: i + 1 } }));
   }
 
-  for (const [i, state] of states.entries()) {
-    const next = states[(i + 1) % states.length]; // % wraps the last one back to index 0
-    await tx.state.update({ where: { id: state.id }, data: { nextStateId: next.id } });
-  }
+  await linkCycle(tx, states);
 
   await tx.station.update({ where: { id: station.id }, data: { currentStateId: states[currentIndex].id } });
 
   return { station, states };
 }
 
-function validateStationInput(body) {
-  const name = typeof body?.name === 'string' ? body.name.trim() : '';
-  if (name.length < 1 || name.length > 50) throw new HttpError(400, 'Stotelės pavadinimas turi būti 1–50 simbolių');
+// Points each state to the next one in the given order; the last one back to the first.
+// The states' nextStateId must be null beforehand (nextStateId is unique).
+async function linkCycle(tx, states) {
+  for (const [i, state] of states.entries()) {
+    const next = states[(i + 1) % states.length]; // % wraps the last one back to index 0
+    await tx.state.update({ where: { id: state.id }, data: { nextStateId: next.id } });
+  }
+}
 
-  const stateNames = validateCycle(body?.states);
+// Name and icon, shared by creating and editing a station.
+function validateStationDetails(body) {
+  const name = typeof body?.name === 'string' ? body.name.trim() : '';
+  if (name.length < 1 || name.length > 50) throw new HttpError(400, 'Stotelės pavadinimas turi būti 1–50 simbolių', 'name');
 
   const icon = typeof body?.icon === 'string' && body.icon.trim() ? body.icon.trim().slice(0, 30) : null;
-  return { name, stateNames, icon };
+  return { name, icon };
+}
+
+function validateStationInput(body) {
+  return { ...validateStationDetails(body), stateNames: validateCycle(body?.states) };
 }
 
 // Create a station in a household (membership already checked by the route).
@@ -197,6 +206,50 @@ export async function undoStation(actor, station, body, now = new Date()) {
   });
 
   return getStationPage(await findStationBySlug(station.publicSlug));
+}
+
+// Edit a station: name, icon and its cycle (any member; membership checked by the route).
+// Body: { version, name, icon, states: [{ id?, name }] }. The rules are in planCycleEdit.
+// One transaction with the same version check as advancing: an edit and a press at the same
+// moment can't both succeed, and pages still showing the old cycle get 409 and reload.
+export async function updateStation(station, body) {
+  const { name, icon } = validateStationDetails(body);
+  const plan = planCycleEdit(station, body?.states, body?.version);
+
+  await prisma.$transaction(async (tx) => {
+    const updated = await tx.station.updateMany({
+      where: { id: station.id, version: station.version },
+      data: { name, icon, version: plan.nextVersion },
+    });
+    if (updated.count === 0) throw new HttpError(409, CONFLICT_MESSAGE);
+
+    // nextStateId and (stationId, order) are unique, so the cycle is rebuilt in steps:
+    // 1. unlink every state; 2. move archived and kept states to order = -id (free, unique);
+    // 3. give kept and new states their final orders 1..n; 4. link them in that order.
+    await tx.state.updateMany({ where: { stationId: station.id }, data: { nextStateId: null } });
+    for (const id of plan.archive) {
+      await tx.state.update({ where: { id }, data: { archived: true, order: -id } });
+    }
+    for (const { id } of plan.keep) {
+      await tx.state.update({ where: { id }, data: { order: -id } });
+    }
+    for (const { id, name: stateName, order } of plan.keep) {
+      await tx.state.update({ where: { id }, data: { name: stateName, order } });
+    }
+    for (const { name: stateName, order } of plan.create) {
+      await tx.state.create({ data: { stationId: station.id, name: stateName, order } });
+    }
+    const cycle = await tx.state.findMany({ where: { stationId: station.id, archived: false }, orderBy: { order: 'asc' } });
+    await linkCycle(tx, cycle);
+  });
+
+  return getStationPage(await findStationBySlug(station.publicSlug));
+}
+
+// Delete a station with its states and history (OWNER only; checked by the route).
+// Its printed QR code then answers "not found".
+export async function deleteStation(station) {
+  await prisma.station.delete({ where: { id: station.id } });
 }
 
 // Household history: the last 20 changes across all its stations, in one query.

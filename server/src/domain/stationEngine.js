@@ -41,6 +41,53 @@ export function planAdvance(station, seenVersion) {
   return { from, to: from.nextState, nextVersion: station.version + 1 };
 }
 
+// Editing a station's cycle. The client sends the new cycle in order: existing states by id
+// (they may be renamed), new ones without an id. Existing states left out are archived, not
+// deleted, so the history that points to them keeps working.
+//   - names: the same rules as a new cycle (rule 1); an empty name is an error here, not dropped,
+//     because silently dropping a renamed state would archive it by accident;
+//   - ids must be this station's active states, each at most once;
+//   - the current state can't be removed (the station would point outside its cycle);
+//   - like advancing, it needs the version the person saw (optimistic lock).
+//
+// station: { version, currentStateId, states: [{ id, name }] }   active states only
+// input:   [{ id?, name }]                                         the new cycle, in order
+// Returns { keep: [{ id, name, order }], create: [{ name, order }], archive: [id], nextVersion }.
+export function planCycleEdit(station, input, seenVersion) {
+  if (!Number.isInteger(seenVersion)) throw new HttpError(400, 'Trūksta stotelės versijos');
+  if (seenVersion !== station.version) throw new HttpError(409, CONFLICT_MESSAGE);
+
+  if (!Array.isArray(input)) throw new HttpError(400, 'Trūksta būsenų sąrašo', 'states');
+  const rows = input.map((row) => ({
+    id: row?.id ?? null,
+    name: typeof row?.name === 'string' ? row.name.trim() : '',
+  }));
+  if (rows.some((r) => r.name === '')) throw new HttpError(400, 'Būsenos pavadinimas negali būti tuščias', 'states');
+  validateCycle(rows.map((r) => r.name)); // 2–10 states, names up to 30 characters
+
+  const active = new Map(station.states.map((s) => [s.id, s]));
+  const seen = new Set();
+  for (const r of rows) {
+    if (r.id === null) continue;
+    if (!active.has(r.id) || seen.has(r.id)) throw new HttpError(400, 'Nežinoma būsena', 'states');
+    seen.add(r.id);
+  }
+  if (!seen.has(station.currentStateId)) {
+    const current = active.get(station.currentStateId);
+    throw new HttpError(400, `Dabartinės būsenos „${current?.name ?? ''}“ pašalinti negalima`, 'states');
+  }
+
+  const keep = [];
+  const create = [];
+  rows.forEach((r, i) => (r.id === null ? create : keep).push({ ...r, order: i + 1 }));
+  return {
+    keep,
+    create: create.map(({ name, order }) => ({ name, order })),
+    archive: station.states.filter((s) => !seen.has(s.id)).map((s) => s.id),
+    nextVersion: station.version + 1,
+  };
+}
+
 // Client (tenant) configuration: each household chooses its own undo window.
 export const DEFAULT_UNDO_WINDOW = 60;
 export const MIN_UNDO_WINDOW = 10;
