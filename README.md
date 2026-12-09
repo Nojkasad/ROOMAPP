@@ -27,6 +27,11 @@ Abu aplankai nepriklausomi, abu etapai gali veikti vienu metu. II etapo aplanke 
 - **QR skaitytuvas programoje:** didelis mygtukas „📷 Skenuoti QR kodą“ pradiniame puslapyje (`/scan`) – kamera atpažįsta stotelės QR kodą ir atidaro stotelės puslapį. Tiesioginė kamera veikia tik per HTTPS (debesyje) arba `localhost`; kitaip – „Nufotografuoti kodą“. Veikia ir „iPhone“ Safari.
 - **Debesis:** `render.yaml` – diegimas į Render su HTTPS.
 
+## Patobulinimai po kursinio darbo
+
+- **Stotelės redagavimas ir trynimas:** atidarytoje stotelės kortelėje – „✎ Redaguoti stotelę“. Kurti, redaguoti ir trinti stoteles gali tik savininkas (narys gauna 403); nariai stoteles naudoja ir spausdina jų QR kodus. Galima pakeisti pavadinimą, ikoną ir būsenas (pervadinti, pridėti, pašalinti); dabartinės būsenos pašalinti negalima, o pašalintos būsenos archyvuojamos, todėl istorija lieka. Redaguojama su tuo pačiu versijos užraktu kaip perjungimas (`planCycleEdit()` faile `server/src/domain/stationEngine.js`). Ištrinant stotelė dingsta kartu su istorija.
+- **QR lipdukai spausdinimui:** paspaudus QR kodą stotelės kortelėje arba „🖨 Spausdinti QR“ atsidaro didelis lipdukas su instrukcija; „🖨 Visų QR kodai“ – visos namų ūkio stotelės viename lape (po du eilutėje). Spausdinant lieka tik lipdukai (`client/src/pages/QrPrintPage.jsx`).
+
 ## Kas veikia
 
 Pagrindinis modulis – **stotelės būsenų variklis** (`server/src/domain/stationEngine.js`): nuskenavus QR kodą atidaromas stotelės puslapis, mygtukas perjungia stotelę į kitą ciklo būseną, pakeitimas įrašomas į istoriją.
@@ -85,6 +90,7 @@ Testai naudoja atskirą duomenų bazę `roomapp_test` (`server/.env.test`), kuri
 | `server/test/saas.test.js` (III etapas) | Rolės (MEMBER – 403, OWNER – 200), kliento konfigūracija (tas pats atšaukimas po 90 s: A su 120 s – pavyksta, B su 60 s – 409), izoliacija nustatymams ir atšaukimui |
 | `server/test/concurrency.test.js` (III etapas) | Kokybės atributas: 5 naudotojai, 50 lygiagrečių paspaudimų, 20 kartų – kiekvieną kartą 1 sėkmė, 49 konfliktai, versija ir įvykiai +1 |
 | `server/test/leaveHousehold.test.js` (III etapas) | Namų ūkio palikimas: narys netenka prieigos (404), jo istorija lieka; savininko teisės pereina anksčiausiai prisijungusiam; paskutiniam išėjus namų ūkis ištrinamas; ne narys – 404; du paskutiniai išeina vienu metu – namų ūkis ištrinamas, ne paliekamas be narių |
+| `server/test/stationEdit.test.js` | Stotelės redagavimas: naujas ciklas veikia, pašalinta būsena archyvuojama ir lieka istorijoje; dabartinės būsenos pašalinti negalima; redagavimas ir 9 paspaudimai vienu metu – pavyksta lygiai viena užklausa (10 kartų); kurti, redaguoti ir trinti gali tik savininkas (narys – 403); kito namų ūkio stotelės – 404 |
 | `client/test/stationLink.test.js` (III etapas) | QR skaitytuvo nuorodos patikra: iš `…/s/<kodas>` paimamas stotelės kodas nepriklausomai nuo adreso; kitų svetainių, kitų programos puslapių, `javascript:` ir paprasto teksto kodai atmetami |
 
 ## Paleidimas konteineriuose (III etapas)
@@ -108,6 +114,22 @@ docker compose up --build
 Atidaryti <http://localhost:8080>. Paleidžiant automatiškai pritaikomos migracijos ir įkeliami demo duomenys (žr. žemiau). Sustabdyti: `Ctrl+C` arba `docker compose down` (duomenys lieka tome; ištrinti kartu su jais – `docker compose down -v`).
 
 Konteinerių DB atskira nuo kūrimo DB (`docker-compose.dev.yml`, prievadas 5433), todėl abu būdai vienas kitam netrukdo.
+
+**Duomenys ir kopija.** Duomenys saugomi tome `db-data`: jie išlieka perkompiliavus (`docker compose up --build`), atnaujinus kodą ir paleidus iš naujo. **Juos ištrina tik `docker compose down -v`.** „Git“ saugo tik kodą, ne duomenis. Kopiją prireikus galima pasidaryti ranka (pvz., prieš didesnį atnaujinimą); komandos veikia ir „PowerShell“, ir „bash“:
+
+```bash
+# Kopija -> roomapp.sql šiame aplanke
+docker compose exec db pg_dump -U roomapp --clean --if-exists -f /tmp/roomapp.sql roomapp
+docker compose cp db:/tmp/roomapp.sql ./roomapp.sql
+
+# Atkūrimas iš roomapp.sql (programa sustabdoma, kad niekas nerašytų tuo metu)
+docker compose stop app
+docker compose cp ./roomapp.sql db:/tmp/roomapp.sql
+docker compose exec db psql -U roomapp -d roomapp -q -f /tmp/roomapp.sql
+docker compose start app
+```
+
+Jei `.env` pakeistas DB naudotojas ar pavadinimas, komandose `roomapp` pakeisti atitinkamai. Kopijos failai (`*.sql`) į „Git“ nekeliami.
 
 **Telefonu tame pačiame Wi-Fi:** `.env` nustatyti `APP_URL=http://<kompiuterio IP>:8080` ir paleisti iš naujo – QR kodai rodys į šį adresą.
 
@@ -149,7 +171,7 @@ Paleisti konteineriuose (`docker compose up --build`) ir atidaryti <http://local
 4. **Izoliacija.** `jonas` → <http://localhost:8080/s/demo-skalbykle> → „Stotelė nerasta“.
 5. **QR skaitytuvas (telefonu, per HTTPS – debesies adresu).** Prisijungti → „📷 Skenuoti QR kodą“ (pradiniame puslapyje) → leisti naudoti kamerą → nukreipti į stotelės QR kodą (pvz., kitame ekrane atidarytą stotelės kortelę) → atsidaro stotelės puslapis. Kito QR kodo atveju – „Tai ne ROOMAPP stotelės kodas“. Per `http://` (be HTTPS) – „Nufotografuoti kodą“.
 6. **Namų ūkio palikimas.** Sukurti bandomąjį namų ūkį (`tomas`), prisijungti prie jo kitu naudotoju su pakvietimo kodu → „Palikti namų ūkį“ (puslapio apačioje) → patvirtinimas pasako, kas nutiks → grąžinama į namų ūkių sąrašą. Išėjus savininkui – savininku tampa anksčiausiai prisijungęs narys; išėjus paskutiniam – namų ūkis ištrinamas. Demo namų ūkių geriau nepalikti (jie atkuriami tik `npm run db:seed` arba paleidus iš naujo su `SEED_DEMO=true`).
-7. **Kokybės atributas ir II etapo veikimas.** `npm test` (reikia Node.js ir kūrimo DB: `npm install`, tada `npm run setup` – žr. „Paleidimas“; jei `roomapp-db` jau sukurtas, žr. pastabą skyriuje „II ir III etapo pristatymas atskirai“) → 26 serverio ir 4 sąsajos testai praeina, `concurrency.test.js` išspausdina 20 bandymų lentelę.
+7. **Kokybės atributas ir II etapo veikimas.** `npm test` (reikia Node.js ir kūrimo DB: `npm install`, tada `npm run setup` – žr. „Paleidimas“; jei `roomapp-db` jau sukurtas, žr. pastabą skyriuje „II ir III etapo pristatymas atskirai“) → visi serverio ir sąsajos testai praeina, `concurrency.test.js` išspausdina 20 bandymų lentelę.
 
 ## II ir III etapo pristatymas atskirai
 

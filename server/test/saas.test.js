@@ -1,4 +1,4 @@
-// Stage 3 SaaS checks through the real API: roles and per-household (client) configuration.
+// SaaS checks through the real API: roles and per-household (client) configuration.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';

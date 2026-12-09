@@ -1,10 +1,14 @@
-# Stage 3: the whole system in containers with one command:
+# The whole system in containers with one command:
 #   cp .env.example .env
 #   docker compose up --build
 # Then open http://localhost:8080 (APP_PORT).
 #
-# Separate project name and volume, so it never touches the stage 2 development
-# database (docker-compose.dev.yml, port 5433).
+# The data lives in the db-data volume: it survives rebuilds and restarts.
+# Only `docker compose down -v` deletes it.
+#
+# Separate project name and volume, so it never touches the development
+# database (docker-compose.dev.yml, port 5433). Keep the name: changing it would start
+# with a new, empty volume.
 name: roomapp3
 
 services:

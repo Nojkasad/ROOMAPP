@@ -1,7 +1,7 @@
 // Unit tests of the core module (Station State Engine). No database needed.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { planAdvance, validateCycle, planUndo, validateUndoWindow } from '../src/domain/stationEngine.js';
+import { planAdvance, validateCycle, planUndo, validateUndoWindow, planCycleEdit } from '../src/domain/stationEngine.js';
 
 // A washing machine cycle: Įkrauta -> Skalbia -> Iškrauta -> (back to) Įkrauta.
 function washingMachine(currentName, version) {
@@ -111,4 +111,47 @@ test('undo: a stale version is a conflict (409), like advancing', () => {
 test('settings: undo window must be a whole number from 10 to 300', () => {
   assert.equal(validateUndoWindow(120), 120);
   for (const bad of [9, 301, 60.5, '60', null]) assert.throws(() => validateUndoWindow(bad), { status: 400 });
+});
+
+// Editing the cycle. The washing machine's active states, currently at "Skalbia" (id 2), version 4.
+const editable = () => ({
+  version: 4,
+  currentStateId: 2,
+  states: [{ id: 1, name: 'Įkrauta' }, { id: 2, name: 'Skalbia' }, { id: 3, name: 'Iškrauta' }],
+});
+
+test('cycle edit: rename, add and remove in one go; the order follows the list', () => {
+  const plan = planCycleEdit(editable(), [
+    { id: 2, name: ' Skalbia 40° ' },
+    { name: 'Džiūsta' },
+    { id: 1, name: 'Įkrauta' },
+  ], 4);
+  assert.deepEqual(plan.keep, [{ id: 2, name: 'Skalbia 40°', order: 1 }, { id: 1, name: 'Įkrauta', order: 3 }]);
+  assert.deepEqual(plan.create, [{ name: 'Džiūsta', order: 2 }]);
+  assert.deepEqual(plan.archive, [3]); // left out -> archived, its history stays
+  assert.equal(plan.nextVersion, 5);
+});
+
+test('cycle edit: the current state cannot be removed (400)', () => {
+  assert.throws(
+    () => planCycleEdit(editable(), [{ id: 1, name: 'Įkrauta' }, { id: 3, name: 'Iškrauta' }], 4),
+    { status: 400, message: /Skalbia/ },
+  );
+});
+
+test('cycle edit: same limits as a new cycle — 2 to 10 states, no empty names', () => {
+  assert.throws(() => planCycleEdit(editable(), [{ id: 2, name: 'Skalbia' }], 4), { status: 400 });
+  const eleven = [{ id: 2, name: 'Skalbia' }, ...Array.from({ length: 10 }, (_, i) => ({ name: `B${i}` }))];
+  assert.throws(() => planCycleEdit(editable(), eleven, 4), { status: 400 });
+  assert.throws(() => planCycleEdit(editable(), [{ id: 2, name: 'Skalbia' }, { id: 1, name: '  ' }], 4), { status: 400 });
+});
+
+test('cycle edit: unknown or repeated state ids are rejected (400)', () => {
+  assert.throws(() => planCycleEdit(editable(), [{ id: 2, name: 'Skalbia' }, { id: 99, name: 'Svetima' }], 4), { status: 400 });
+  assert.throws(() => planCycleEdit(editable(), [{ id: 2, name: 'Skalbia' }, { id: 2, name: 'Vėl' }], 4), { status: 400 });
+});
+
+test('cycle edit: a stale version is a conflict (409), like advancing', () => {
+  assert.throws(() => planCycleEdit(editable(), [{ id: 2, name: 'Skalbia' }, { name: 'Nauja' }], 3), { status: 409 });
+  assert.throws(() => planCycleEdit(editable(), [{ id: 2, name: 'Skalbia' }, { name: 'Nauja' }], undefined), { status: 400 });
 });

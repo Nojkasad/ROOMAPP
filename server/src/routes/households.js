@@ -60,7 +60,8 @@ householdsRouter.get('/:householdId/stations', requireMembership, async (req, re
   res.json({ stations: await listStations(req.membership.householdId) });
 });
 
-householdsRouter.post('/:householdId/stations', requireMembership, async (req, res) => {
+// Creating a station is OWNER only (members use stations, the owner sets them up).
+householdsRouter.post('/:householdId/stations', requireMembership, requireRole('OWNER'), async (req, res) => {
   res.status(201).json({ station: await createStation(req.membership.householdId, req.body) });
 });
 
